@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-08.
+Folded into docs/overlay.md "The Modes", 2026-12-10.
 
 ## Context
 

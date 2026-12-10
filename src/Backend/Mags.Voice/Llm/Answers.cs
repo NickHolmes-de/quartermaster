@@ -85,7 +85,7 @@ public sealed class Answers(
     /// <summary>
     /// The fixed system prompt of a typed question (docs/overlay.md "Typed Questions"): the question's, but typed and
     /// read as well as heard, and with no ship's systems to work, since a typed question is offered no <c>game_action</c>
-    /// (ADR 0053, LOCAL-17).
+    /// (LOCAL-17).
     /// </summary>
     public const string TypedSystemPrompt =
         Persona +
@@ -276,7 +276,7 @@ public sealed class Answers(
         ExchangeAsync(words, releasedAt, typed: false, cancellation);
 
     /// <summary>
-    /// Runs one exchange for a question the player typed (docs/overlay.md "Typed Questions", ADR 0053, LOCAL-17): offered
+    /// Runs one exchange for a question the player typed (docs/overlay.md "Typed Questions", LOCAL-17): offered
     /// <c>query</c> and <c>ship_build</c> but no <c>game_action</c>, so that it carries out no action even when the model
     /// asks for one, and bounded, counted and ended as a spoken one is. What it says goes to the speaker as a spoken
     /// one's does, so that it is spoken and shown, or only shown in the silent mode. Returns how it ended, which

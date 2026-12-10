@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-07.
+Folded into docs/app-pipe.md "The Pipe", 2026-12-10.
 
 ## Context
 

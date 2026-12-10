@@ -5,7 +5,7 @@ namespace Mags.App;
 /// <summary>
 /// The conversation's history (docs/overlay.md "The History"): every line the voice panel shows but the passing stages,
 /// held in the background app's memory alone, so that it lasts while the UI comes and goes with the game and is gone
-/// when the app exits. It is never written to a file or a log (DATA-19, ADR 0053). Bounded (DATA-28): at most
+/// when the app exits. It is never written to a file or a log (DATA-19). Bounded (DATA-28): at most
 /// <see cref="MostLines"/> lines, and the oldest dropped until the history written as its
 /// <see cref="AppMessage.Conversation"/> is at most <see cref="MostBytes"/>, so that its memory stays flat and the whole
 /// fits one pipe message however its text is escaped; a line longer than <see cref="LongestLine"/> characters is cut

@@ -27,11 +27,11 @@ The results of `measure.ps1` on the developer's PC, the app published from the c
 
 ## The UI Executable
 
-The UI executable ("The UI Executable" in `docs/app.md`) has targets of its own with the overlay shown beside the game (ADR 0044), set from the measurements below:
+The UI executable ("The UI Executable" in `docs/app.md`) has targets of its own with the overlay shown beside the game, set from the measurements below, since the overlay runs beside the game for a whole game session, and the background app's targets don't fit it: its working set is Avalonia's and Skia's, not voice's, and it writes no log to count collections from. Avalonia stays the overlay's renderer while it meets them.
 
-- **Memory that does not grow** once the overlay has settled, by the growth rule above, after a warm-up of 5 minutes from the overlay's first frame over the game, so that the step as it first draws over it (#564) is not counted, over at least 30 minutes.
-- **Under 0.5 % of one core** while its reading does not change, the background app's own target. A reading that changes says what it costs when it is added.
-- **A working set of at most 150 MB**, judged on the peak, so that the UI stays small beside voice's models.
+- **Memory that does not grow** once the overlay has settled, by the growth rule above, after a warm-up of 5 minutes from the overlay's first frame over the game, so that the step as it first draws over it (#564) is not counted, and would otherwise read as growth in every run, hiding a real climb, over at least 30 minutes.
+- **Under 0.5 % of one core** while its reading does not change, the background app's own target, since the two run beside the game together. A reading that changes says what it costs when it is added.
+- **A working set of at most 150 MB**, judged on the peak, so that the UI stays small beside voice's models. The background app's working set has no target, since voice's models are an accepted cost, but the UI holds no such model, and a target keeps it from creeping as windows are added. 150 MB is the measured 95 MB with room for the report window's and later readings' controls, which the same process shows.
 - **Its collections are not judged**, since it writes no log.
 - **Missed**, a target is filed as a `bug` with the line the script printed; one Avalonia can't meet is the case for the Direct2D fallback (ADR 0043).
 

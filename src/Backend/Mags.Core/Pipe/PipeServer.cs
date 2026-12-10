@@ -9,7 +9,7 @@ namespace Mags.Pipe;
 
 /// <summary>
 /// The background app's end of the pipe the UI process talks to (ADR 0043, docs/app-pipe.md): one named pipe,
-/// <c>Mags.BackgroundApp</c> (<see cref="Contract.PipeName"/>, ADR 0048), that only the player's account can open,
+/// <c>Mags.BackgroundApp</c> (<see cref="Contract.PipeName"/>), that only the player's account can open,
 /// created as the first instance of its name, serving one client at a time. Each side's first message is a hello, and
 /// a version that differs, a first message that is no hello, or a message that breaks the protocol closes the
 /// connection with an <see cref="AppMessage.Refused"/> of its reason. What a client sends after the hello is handed to

@@ -15,8 +15,9 @@ public static class Contract
     public const int ProtocolVersion = 37;
 
     /// <summary>
-    /// The pipe's name, which the background app serves and the UI opens: the same in every Windows session (ADR 0048),
-    /// since <c>CurrentUserOnly</c> and <c>FirstPipeInstance</c>, not the name, protect the pipe.
+    /// The pipe's name, which the background app serves and the UI opens: the same in every Windows session
+    /// (docs/app-pipe.md "The Pipe"), since <c>CurrentUserOnly</c> and <c>FirstPipeInstance</c>, not the name, protect
+    /// the pipe.
     /// </summary>
     public const string PipeName = "Mags.BackgroundApp";
 

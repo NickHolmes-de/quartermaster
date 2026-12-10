@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-07.
+Folded into docs/app-install.md "Uninstalling", 2026-12-10.
 
 ## Context
 

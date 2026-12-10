@@ -37,10 +37,10 @@ Starts the published app, measures it idle for 30 minutes with voice loaded, and
 .EXAMPLE
 pwsh scripts/measure.ps1 -Ui -Minutes 30
 Samples the running published UI process, artifacts/publish/MagsUI.exe, as beside the game: show the overlay from the
-tray's "Overlay" first, since the script can't tell what the UI shows. The UI's targets are ADR 0044's: the memory's
-growth, after a warm-up of 5 minutes unless -WarmupMinutes is given, the CPU under 0.5 % of one core, and a working set
-peak of at most 150 MB. Its collections are not read, since it writes no log. -Launch is refused with -Ui, since only
-the background app shows the overlay.
+tray's "Overlay" first, since the script can't tell what the UI shows. The UI's targets are those of
+docs/app-measuring.md "The UI Executable": the memory's growth, after a warm-up of 5 minutes unless -WarmupMinutes
+is given, the CPU under 0.5 % of one core, and a working set peak of at most 150 MB. Its collections are not read,
+since it writes no log. -Launch is refused with -Ui, since only the background app shows the overlay.
 
 .EXAMPLE
 pwsh scripts/measure.ps1 -Id 1234 -Minutes 2 -WarmupMinutes 0.25
@@ -88,7 +88,7 @@ $growthAllowedMb = 2
 $growthAllowedShare = 0.02
 $growthMinimumSamples = 8
 
-# The UI process's working set target with the overlay shown (ADR 0044).
+# The UI process's working set target with the overlay shown (docs/app-measuring.md "The UI Executable").
 $uiWorkingSetTargetMb = 150
 
 # The app's log, whose lines of garbage collections are read (docs/app-files.md "The App's Log").
@@ -189,7 +189,8 @@ if ($Ui) {
     if (-not $PSBoundParameters.ContainsKey('Executable')) {
         $Executable = 'artifacts/publish/MagsUI.exe'
     }
-    # ADR 0044: the step as the overlay first draws over the game is left out of the growth.
+    # The step as the overlay first draws over the game is left out of the growth (docs/app-measuring.md
+    # "The UI Executable").
     if (-not $PSBoundParameters.ContainsKey('WarmupMinutes')) {
         $WarmupMinutes = 5
     }
@@ -266,7 +267,8 @@ try {
     $privateGrowth = if ($warm.Count -gt 0) { Measure-Growth @($warm | ForEach-Object { $privateBytes[$_] }) } else { $null }
     $collections = if ($Id -eq 0 -and -not $Ui) { Measure-CollectionRate $startedUtc $endedUtc } else { $null }
 
-    # The UI's CPU target is the background app's; it adds a working set target (ADR 0044).
+    # The UI's CPU target is the background app's; it adds a working set target (docs/app-measuring.md
+    # "The UI Executable").
     $cpuMet = $cpuPercent -lt $cpuTargetPercent
     $workingSetMet = -not $Ui -or $peak -le $uiWorkingSetTargetMb
     $grows = ($null -ne $workingSetGrowth -and $workingSetGrowth.Grows) -or ($null -ne $privateGrowth -and $privateGrowth.Grows)

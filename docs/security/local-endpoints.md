@@ -6,7 +6,7 @@ What every channel the app opens on the PC must do: the overlay's, from `[Overla
 
 The channel is a named pipe between the background app and the UI process, which holds the settings window, the report window and the overlay (ADR 0043, `docs/app-pipe.md`). The UI sends the settings' changes and actions over it, so it takes commands; anything that can open it, running as the player, can already write the settings file. How the pipe meets LOCAL-11:
 
-- Its name is `Mags.BackgroundApp`, the same in every Windows session (ADR 0048), which protects nothing by itself. It is created with `PipeOptions.CurrentUserOnly`, which gives it an access list of the player's account alone, and with `PipeOptions.FirstPipeInstance` and one instance, so that its creation fails if any process made a pipe of the name first. The app then runs without the pipe and logs it. A client opens it with `CurrentUserOnly` too, so that it refuses a pipe another account made.
+- Its name is `Mags.BackgroundApp`, the same in every Windows session (`docs/app-pipe.md` "The Pipe"), which protects nothing by itself. It is created with `PipeOptions.CurrentUserOnly`, which gives it an access list of the player's account alone, and with `PipeOptions.FirstPipeInstance` and one instance, so that its creation fails if any process made a pipe of the name first. The app then runs without the pipe and logs it. A client opens it with `CurrentUserOnly` too, so that it refuses a pipe another account made.
 - A message's length is above 0 and at most 64 KiB, checked before anything is allocated for it; a length outside it closes the connection.
 - Each side's first message carries the protocol's version. A version that differs, a first message that is no hello, no hello within 5 seconds, or a message that breaks the protocol closes the connection with a reason.
 - The next message is read only once the dispatcher has handled the last, so that a client can't make its queue grow without limit.
@@ -19,7 +19,7 @@ The channel is a named pipe between the background app and the UI process, which
 
 From Phase 3, the overlay and the report window send the app messages of their own (`docs/overlay.md` "The Pipe's Messages"): the overlay's switch and the silent mode, a panel's place, a typed question, a period of the report, and a label for an unplaced entry, which the ledger keeps as a later record. Any client of the pipe could send each, as it could the settings window's (T62, T68). None names a file, a program or an address, and LOCAL-13's rule on that holds for them.
 
-- **A typed question** is the one that reaches beyond the PC, to the LLM's service. It is an exchange without actions (ADR 0053), so that LOCAL-11 holds: the pipe takes no command that acts in the game, and none that answers a confirmation a spoken command is waiting for.
+- **A typed question** is the one that reaches beyond the PC, to the LLM's service. It is an exchange without actions (LOCAL-17, `docs/overlay.md` "Typed Questions"), so that LOCAL-11 holds: the pipe takes no command that acts in the game, and none that answers a confirmation a spoken command is waiting for.
 - **A report** is worked out off the dispatcher, so that a client asking again and again would start work faster than it ends; one at a time keeps it bounded.
 
 > **LOCAL-16** `[Overlay]` The background app MUST check each message the overlay and the report window send before it acts on it: a panel's place only for a panel the protocol names, one of the four corners and shares of the monitor from 0 to 1; a label only for a kind of entry the unplaced entries hold now and one of the answers its question offers, written as a later record (DATA-10); a period only all time or a month; and a switch only on or off. It MUST work out at most one report at a time, a later ask waiting for the one being worked out or replacing it (T62).
@@ -46,7 +46,7 @@ From The Settings, the About page opens the repository and its issues in the bro
 
 ## The Named Event
 
-From `[Install]`, the background app waits on a named event beside its mutex, `Local\Mags.Show` (ADR 0045). A second start with no arguments sets it, which opens the settings window. There is no event that quits the app (ADR 0046). An event carries no data, and Windows' `Local\` namespace holds it to the player's session.
+From `[Install]`, the background app waits on a named event beside its mutex, `Local\Mags.Show` (ADR 0045). A second start with no arguments sets it, which opens the settings window. There is no event that quits the app (`docs/app-install.md` "Uninstalling"). An event carries no data, and Windows' `Local\` namespace holds it to the player's session.
 
 > **LOCAL-12** `[Install]` The app's named event Show MUST be in the `Local\` namespace of the player's session, with the access list Windows gives a new object of the player's account, never widened or left with none. The background app MUST create it once it holds its mutex, and MUST NOT wait on it when it already existed, which another process made first: it then runs without the event and logs it, as it does without the pipe. It MUST do only what a click in the tray does: open the settings window (T57).
 

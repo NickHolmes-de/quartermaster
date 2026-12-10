@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-07.
+Folded into docs/app-measuring.md "The UI Executable" and docs/overlay.md "Its Memory and CPU", 2026-12-10.
 
 ## Context
 

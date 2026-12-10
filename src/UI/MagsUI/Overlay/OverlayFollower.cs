@@ -55,7 +55,7 @@ internal sealed class OverlayFollower(bool startedForOverlay)
     /// <summary>Whether the overlay is to be shown.</summary>
     public bool Shown => Following && _inFront;
 
-    /// <summary>Whether the interactive mode is open: the overlay takes the mouse and the keyboard (ADR 0053).</summary>
+    /// <summary>Whether the interactive mode is open: the overlay takes the mouse and the keyboard (GAME-24).</summary>
     public bool Interactive => _interactive;
 
     /// <summary>

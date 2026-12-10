@@ -22,7 +22,7 @@ The pipe's protocol, which the background app and the UI executable share (ADR 0
 - `GameFolderProblem`: why a game's folder set is not used, or one picked was not kept, a fixed set the window puts into words, so that no path crosses back in a reason.
 - `Text/UnsafeCharacters`: the characters GAME-13 names, with `Replace`, which puts `?` in place of each, and `Remove`, which takes them out, so that both executables clean text through one function (GAME-22, `docs/overlay.md` "The Panels").
 - `PipeClient`: the client's half of the handshake, an instance holding the pipe's name and its waits, whose `ConnectAsync` works through a `UiEnd` and ends in a `PipeHandshake`.
-- `Contract`: what both executables share, as constants: the protocol's version, `ProtocolVersion`, now 33; the pipe's, `Mags.BackgroundApp` (ADR 0048), which the server serves and the client opens; the UI's single instance, which the background app waits on before an update; and the UI's arguments: the overlay's, the page's, the section's, the report window's, its unplaced entries' page's and the one that opens the window without activating it.
+- `Contract`: what both executables share, as constants: the protocol's version, `ProtocolVersion`, now 37; the pipe's, `Mags.BackgroundApp` (`docs/app-pipe.md` "The Pipe"), which the server serves and the client opens; the UI's single instance, which the background app waits on before an update; and the UI's arguments: the overlay's, the page's, the section's, the report window's, its unplaced entries' page's and the one that opens the window without activating it.
 
 ## Dependencies
 

@@ -51,7 +51,7 @@ Decided for this app:
   - **Few garbage collections**: the code that runs throughout, such as reading the telemetry stream and tailing `Game.log`, allocates little, so that the collector seldom runs.
   - **Under 0.5 % of one core while recording**, with voice loaded.
   - **Voice's memory is the app's**: its two models, about 720 MB, are loaded as the app starts and held until it exits. A part of voice the player switches off stays loaded until the next start, and one switched on loads once, so that nothing of voice is freed and loaded again within a run. Which parts can be switched off is for `docs/voice.md` "Loading Voice" to say. This is a voice app, in and out, so this cost is accepted. A feature that adds to it says by how much in its ADR or document.
-  - **The UI process** runs only while one of its windows is shown (ADR 0043). With the overlay shown beside the game, it has targets of its own (ADR 0044): memory that does not grow once the overlay has settled, under 0.5 % of one core while its reading does not change, and a working set of at most 150 MB.
+  - **The UI process** runs only while one of its windows is shown (ADR 0043). With the overlay shown beside the game, it has targets of its own (`docs/app-measuring.md` "The UI Executable"): memory that does not grow once the overlay has settled, under 0.5 % of one core while its reading does not change, and a working set of at most 150 MB.
 
 ### The Ledger
 
@@ -91,7 +91,7 @@ Values the game does not show, for the front ends and for speech:
 From Phase 3, the app has a window of its own, with two faces:
 
 - **The report window**: a normal window, read away from play, which replaces the console's report. The entries the rules cannot place are labelled here, away from play.
-- **The overlay**: derived readings and what the app hears and says, over the game, in a window that is transparent and always on top. It shows over the game in borderless windowed mode only, since nothing draws over an exclusive-fullscreen game. It has two modes (ADR 0053):
+- **The overlay**: derived readings and what the app hears and says, over the game, in a window that is transparent and always on top. It shows over the game in borderless windowed mode only, since nothing draws over an exclusive-fullscreen game. It has two modes (`docs/overlay.md` "The Modes"):
   - **Always on**: it only shows, lets every click through and never takes the focus.
   - **Interactive**: opened and closed by the player with the overlay's hotkey, it takes the mouse and the keyboard as any window does, so that the player can type a question and scroll back. A typed question carries out no action in the game. The focus goes back to the game as the mode closes.
 - **Never drawn inside the game**: nothing goes into the game's process, its window or its frames, since drawing into its frames means loading code into its process (`CLAUDE.md` "Ground Rules").

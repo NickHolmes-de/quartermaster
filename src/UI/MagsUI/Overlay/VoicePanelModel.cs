@@ -32,7 +32,7 @@ internal sealed class VoicePanelModel(TimeProvider time, Action<Action> post) : 
 
     /// <summary>
     /// How often the sign steps while an answer is on its way: a few redraws a second, where an animation would redraw
-    /// every frame, so that a wait of seconds costs little (ADR 0044).
+    /// every frame, so that a wait of seconds costs little (docs/overlay.md "Its Memory and CPU").
     /// </summary>
     public static readonly TimeSpan SignStep = TimeSpan.FromSeconds(0.4);
 

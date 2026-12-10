@@ -4,9 +4,9 @@ using Mags.App;
 namespace Mags.Install;
 
 /// <summary>
-/// What runs before Velopack deletes the install folder (docs/app-install.md "Uninstalling", INSTALL-5): deletes the Run
-/// key's value when it names this install's executable. Velopack has already force-stopped the background app by then
-/// (INSTALL-4, ADR 0046), so the hook doesn't ask it to quit. It writes nothing into the data folder and opens no log
+/// What runs before Velopack deletes the install folder (docs/app-install.md "Uninstalling", INSTALL-5): deletes the
+/// Run key's value when it names this install's executable. Velopack has already force-stopped the background app by
+/// then (INSTALL-4), so the hook doesn't ask it to quit. It writes nothing into the data folder and opens no log
 /// (INSTALL-3).
 /// </summary>
 /// <param name="executablePath">This install's executable, <c>current\Mags.exe</c>.</param>

@@ -80,7 +80,7 @@ The opening of both prompts, `Answers.Persona`, which the debriefs' prompt opens
 | `ListsRule`: decline in one line, no offer, no list | #388, #525 | Yes: measured | Kept for a decline; "what can you do" gets a short first-person answer |
 | `ListsRule`'s two examples | #388 | Yes: they set the length | Kept |
 | `MemorySentence` | #388 | Yes | Reworded by #653: what the player asked in the line `Asked before` may be referred back to, nothing else |
-| The typed prompt's "do it from your seat" | ADR 0053 | Yes | Kept |
+| The typed prompt's "do it from your seat" | LOCAL-17, `docs/overlay.md` "Typed Questions" | Yes | Kept |
 
 **What the model gets wrong about the views.** It filtered on a column a view lacks and gave up, which belongs in the error's words (#656), not in the description. It took the ships of the player's runs for the ships they own, which the notebook will hold. No other view was misread. The description is long, but it is cached and it is where the measured fixes live, so the rules that bear on its views moved into it rather than out.
 

@@ -666,7 +666,7 @@ internal sealed partial class App : Application
 
     /// <summary>
     /// Whether <paramref name="panel"/> has something to show, so that the voice panel's window is shown only from a
-    /// stage or a line until it fades, and hidden at rest, when it draws nothing (ADR 0044), and a reading's only while it
+    /// stage or a line until it fades, and hidden at rest, when it draws nothing, and a reading's only while it
     /// has one. The conversation panel shows in the interactive mode alone, so it has nothing to show outside it.
     /// </summary>
     private bool HasSomething(OverlayPanel panel) => panel switch

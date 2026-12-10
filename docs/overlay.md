@@ -5,8 +5,7 @@ The overlay as Phase 3 built it: its switch, its two modes, its panels and what 
 Decided elsewhere, and not repeated here:
 
 - **ADR 0043**: the overlay is a window of the UI process, which only the background app starts, and which shows what the app sends over the pipe and does nothing substantive itself.
-- **ADR 0044**: the UI's targets beside the game: memory that does not grow once the overlay has settled, under 0.5 % of one core while nothing it shows changes, and a working set of at most 150 MB.
-- **ADR 0053**: the interactive mode, opened and closed by the overlay's hotkey; a typed question offered no action; what the overlay may do with the game's window; and what it shows of an exchange held in memory only.
+- **`docs/app-measuring.md` "The UI Executable"**: the UI's targets beside the game: memory that does not grow once the overlay has settled, under 0.5 % of one core while nothing it shows changes, and a working set of at most 150 MB.
 - **`docs/voice.md` "Loading Voice"**: each part of voice loaded once a run; the one part the player can switch off is the silent mode, `docs/voice.md` "The Silent Mode".
 - **The scope's questions**: #165, a silent mode; #614, the derived readings and the report window stay in this milestone; #615, the interactive mode is a toggle, for now.
 - **The requirements**, from the threats the overlay was scored against (`docs/security/threats-by-boundary.md` "B10"): GAME-14 (the overlay's windows and the game's process), GAME-23 (the watch of the front window), GAME-24 (the interactive mode), GAME-22 (text cleaned before it is shown), GAME-20 (the report window's activation), GAME-19 and DATA-27 (the hotkey), LOCAL-11 (the pipe takes no action to the game), LOCAL-14 (the UI's start), LOCAL-16 (the messages checked), LOCAL-17 (typed questions), DATA-19 (nothing said is written), and DATA-28 and DATA-29 (the history's bound and its test).
@@ -38,7 +37,16 @@ The overlay shows only while the game, or the overlay itself, is in front, so th
 
 ## The Modes
 
-Two modes, as ADR 0053 bounds them. `OverlayFollower` owns the mode, `PanelWindow` and `BackdropWindow` draw it (`docs/app.md` "The UI Executable"), with each frame's switch and dragging ("Placing a Panel").
+Two modes: always on, whose panels only show, and interactive, whose panels the player can use. What bounds them:
+
+- **The interactive mode is the one exception to GAME-14's click-through and focus** (GAME-24). The overlay takes the focus only on the player's press of the hotkey, never on its own, and gives it back as the hotkey closes the mode ("Interactive"); no other state of the overlay takes input. So it takes the mouse and the keyboard as any window the player switches to does, and the game loses its input as on Alt+Tab.
+- **With the game's window, the overlay learns whether it is in front and on which monitor**, through a notification that loads nothing into the game's process and `GetForegroundWindow`, reading nothing else of it (GAME-23), **and makes it the foreground window again** as the hotkey closes the mode, if it still exists. Both are calls to Windows' window manager: nothing is drawn into the game's window, its frames or its process, and nothing is sent to it (GAME-1, GAME-2).
+- **A typed question carries no action** ("Typed Questions"), so that the pipe still takes none to the game (LOCAL-11).
+- **The mode's key is the overlay's hotkey**, so that the app reads no other key (DATA-27). A mode shown only while a key is held would need the key's release, and so a new reading of DATA-27; it is a toggle (#615).
+- **What the overlay shows of an exchange is held in memory only** ("The History").
+- **The same window takes input**, not a normal window such as the report window, since switching to one takes the focus from the game just as the mode does, so it adds no safety; it would also cover the game with a window that isn't transparent, and put the typed exchange away from the panels that show it. Nor a process of its own: the mode is the same window taking input, not a new boundary, and every window is the one UI process's (ADR 0043).
+
+`OverlayFollower` owns the mode, `PanelWindow` and `BackdropWindow` draw it (`docs/app.md` "The UI Executable"), with each frame's switch and dragging ("Placing a Panel").
 
 ### Always On
 
@@ -57,14 +65,14 @@ Two modes, as ADR 0053 bounds them. `OverlayFollower` owns the mode, `PanelWindo
 - **Closing by the hotkey**: the UI hides the backdrop and the interactive panels, puts the always-on styles back, and makes the window it kept the foreground window again (`SetForegroundWindow`), if it still exists (GAME-24). It may, since its own window is in front at that moment.
 - **Closing because another window took the front**, as on Alt+Tab or the Windows key: the mode closes, its styles go back, and the focus is left where the player put it, so that the overlay never pulls the game forward over a window the player chose. The overlay then hides, since the game is not in front ("Being in Front"). The game's own window counts as another once one of the overlay's windows has had the front, so that Alt+Tab back to the game closes the mode too, but the game still in front in the moment before the overlay's window is activated does not.
 - **Closing as the game stops**, with the overlay, and **as the link to the background app ends**, since the overlay shows only while it is connected (GAME-24).
-- **While it is open** the game takes no input, as on Alt+Tab, and the ship goes on as it was left (ADR 0053).
+- **While it is open** the game takes no input, as on Alt+Tab, and the ship goes on as it was left.
 - **No other key closes it.** Escape is the game's menu key, and a player who presses it out of habit would close a mode they meant to keep; the backdrop names the hotkey instead.
 
 ## The Panels
 
 A panel is a block of the overlay with one job, drawn in a window of its own. Each panel kind is a case of a closed hierarchy in the UI (`OverlayPanel`), so that a new one fails the build until it has its view, its modes and its default place.
 
-- **A window per panel**, not one window over the monitor holding them all, so that a change redraws only that panel's small surface, and a panel's place is its window's place (`OverlayPanel`, `PanelWindow`, `docs/app.md` "The UI Executable"). What a window each costs, measured as it was built, on the published UI shown over another window with the status panel: one panel window, a working set of 78.5 MB; six, 80.9 MB, about 0.5 MB each, with private bytes 28 MB higher, which the working set target does not judge. So a window each stays far inside ADR 0044's 150 MB, and the panels keep a window each.
+- **A window per panel**, not one window over the monitor holding them all, so that a change redraws only that panel's small surface, and a panel's place is its window's place (`OverlayPanel`, `PanelWindow`, `docs/app.md` "The UI Executable"). What a window each costs, measured as it was built, on the published UI shown over another window with the status panel: one panel window, a working set of 78.5 MB; six, 80.9 MB, about 0.5 MB each, with private bytes 28 MB higher, which the working set target does not judge. So a window each stays far inside the UI's 150 MB ("Its Memory and CPU"), and the panels keep a window each.
 - **What a panel holds**: its kind, the modes it shows in, whether the player chose it for the always-on mode, and its place.
 - **Which mode shows each**:
 
@@ -81,7 +89,7 @@ A panel is a block of the overlay with one job, drawn in a window of its own. Ea
 - **The notebook's and goals' panels** come in their own milestone, as panels of this system.
 - **The text a panel shows from the game or the LLM is cleaned** (GAME-22): GAME-13's characters are replaced, through one function both executables reach in `src/Shared/` (`UnsafeCharacters.Replace` in `Mags.Protocol`), since the UI references nothing of the backend's (`docs/app-wiring.md` "The Projects").
 - **The look**: the placeholder's dark, translucent background and Mags Dark's text colours, with no frame in the always-on mode, so that a panel reads as a note over the game and not as a window (`docs/app.md` "The UI Executable").
-- **At rest a panel draws nothing**: no timer or animation runs while what it shows doesn't change, so that the UI's CPU target holds (ADR 0044). The voice panel's sign and a fade run only while they are needed.
+- **At rest a panel draws nothing**: no timer or animation runs while what it shows doesn't change, so that the UI's CPU target holds ("Its Memory and CPU"). The voice panel's sign and a fade run only while they are needed.
 
 ### Placing a Panel
 
@@ -106,9 +114,9 @@ What the player said and what the app answered, as it happens, so that the playe
   - **A debrief**, sentence by sentence, as it is spoken.
   - **An exchange ended without an answer** shows its clip's words, "No answer came.", as it plays.
 - **What it holds**: the last utterance and what answered it, and below it the callout or debrief that followed, at most the last 6 lines (`VoicePanelModel.MostLines`), the oldest dropped first, so that it stays small over the game. A new press clears it, since the player has moved on, and starts with "Listening".
-- **It appears** when a stage comes, unless it has nothing to show, as after a press that brought nothing, when it hides at once; and it **fades** 6 seconds after the last line finished speaking, which the app says by the stage `speaking` and its end, or, in the silent mode, 6 seconds after the line's reading time ended ("The Silent Mode" in `docs/voice.md`), so that a line stays as long either way. It doesn't fade while a button is held, the sign shows, or a sentence is being spoken. The fade takes half a second, and the panel comes back at once. Once faded its window is hidden, so that it draws nothing at rest: measured as above, the UI took 0.2 % of one core with the status panel shown and the voice panel faded, under ADR 0044's 0.5 %. The timings are tried in play and changed here as they are.
+- **It appears** when a stage comes, unless it has nothing to show, as after a press that brought nothing, when it hides at once; and it **fades** 6 seconds after the last line finished speaking, which the app says by the stage `speaking` and its end, or, in the silent mode, 6 seconds after the line's reading time ended ("The Silent Mode" in `docs/voice.md`), so that a line stays as long either way. It doesn't fade while a button is held, the sign shows, or a sentence is being spoken. The fade takes half a second, and the panel comes back at once. Once faded its window is hidden, so that it draws nothing at rest: measured as above, the UI took 0.2 % of one core with the status panel shown and the voice panel faded, under the UI's 0.5 % ("Its Memory and CPU"). The timings are tried in play and changed here as they are.
 - **In the interactive mode** it shows whole, without fading, so that it can be placed.
-- **Nothing is written** (ADR 0053, DATA-19): the stages cross the pipe and are held in memory only, and neither process logs them (DATA-5, DATA-20).
+- **Nothing is written** (DATA-19, "The History"): the stages cross the pipe and are held in memory only, and neither process logs them (DATA-5, DATA-20).
 
 ## The Conversation Panel and Typed Questions
 
@@ -123,7 +131,7 @@ A lasting record of what was said, to scroll back through, and a field to type a
 
 ### The History
 
-- **Held in the background app**, in memory only (ADR 0053), so that it lasts while the UI comes and goes with the game, and is gone when the app exits. Nothing of it is written to a file or a log (DATA-19). It is held whether or not the overlay is on, and sent only to a UI connected with it on.
+- **Held in the background app**, in memory only, so that it lasts while the UI comes and goes with the game, and is gone when the app exits. Nothing of it is written to a file or a log by either process (DATA-19), since keeping it would make it personal data that outlives a version, which would be a decision of its own. It is held whether or not the overlay is on, and sent only to a UI connected with it on.
 - **What it holds**: every line the voice panel shows but the passing stages (listening and waiting): what was heard or typed, the commands sent, the answers, the clips' words, the callouts and the debriefs, each with its kind and the local time of day it was said. So a line the player missed while looking away is there to read back.
 - **Its bound** (DATA-28): at most 200 lines, and the oldest dropped until the whole history, written as the `conversation` message it would be sent as, is at most 56 KiB, so that the memory it takes stays flat however long the app runs, and the whole history fits one pipe message under its 64 KiB bound however its text is escaped (`docs/app-pipe.md` "The Messages"). The bound is on the JSON as written, not on the text, since the protocol's JSON writes an apostrophe or a character outside ASCII as a six-byte escape. A line longer than 2,000 characters is cut there, as no answer or debrief comes near it.
 - **Sent to the UI** whole as the conversation panel opens (`listConversation`, answered by `conversation`, with none while the overlay is off), and line by line after that as each is added (`conversationLine`), so that an open panel follows the voice panel without asking again.
@@ -131,7 +139,7 @@ A lasting record of what was said, to scroll back through, and a field to type a
 ### Typed Questions
 
 - **The field** sends its text on Enter (`askTyped`), at most 500 characters, which the field holds to and the app checks, refusing a longer one, an empty one and one sent while the overlay is off, with a line in the log that says why and holds no word of it (LOCAL-17). The field clears as it sends. The question is added to the history as a `typed` line, trimmed.
-- **A typed question is an exchange without actions** (ADR 0053, LOCAL-17): the LLM is offered `query` and `ship_build` but not `game_action`, and the text is matched against no fixed phrase, the app's own phrases and the confirmations included, so that the pipe takes no command that acts in the game (LOCAL-11). It goes to the service with the allow-list's fields alone, as a spoken question does (`docs/voice-llm-allow-list.md` "The Allow-List").
+- **A typed question is an exchange without actions** (LOCAL-17): the LLM is offered `query` and `ship_build` but not `game_action`, and the text is matched against no fixed phrase, the app's own phrases and the confirmations included, so that the pipe takes no command that acts in the game (LOCAL-11). A player whose hands are on the keyboard has the game's own keys for an action, so a typed action would fail the test for a feature (`docs/brief.md` "The Test for a Feature"); letting it carry one behind LOCAL-10's authentication would turn the pipe into a channel that acts in the game, for an action the player's hands can already make. It goes to the service with the allow-list's fields alone, as a spoken question does (`docs/voice-llm-allow-list.md` "The Allow-List").
 - **It counts against the hourly bound** of 60 exchanges, as a spoken one does (CLOUD-7, `docs/voice-llm-checking.md` "The Limits"), so that typing can't spend more than speaking.
 - **It ends as a spoken exchange ends**: at a press of push-to-talk, at a spoken utterance, at the next typed question, and at the shutdown (`docs/voice-llm.md` "One Exchange"). Closing the interactive mode doesn't end it: its answer still lands in the history.
 - **The answer goes to the speaker, as a spoken question's does**: it is spoken, and each sentence is added to the history as an `answer` line as it starts, or in the silent mode only shown, each for its reading time (`docs/voice.md` "The Silent Mode"). So a typed answer behaves as every other answer does, with no switch of its own, and queues with the callouts and debriefs as a spoken one does (`docs/voice-speaking.md`). A sentence that comes after the exchange ended is dropped. While it is on its way, the voice panel's stage is `waiting`, as for a spoken question.
@@ -152,7 +160,7 @@ Its code: `StatusPanel` over `StatusPanelModel` (`docs/app.md` "The UI Executabl
 
 ## The Readings
 
-The derived readings (`docs/brief.md` "Derived Readings") as panels. Each passes the test for a feature (`docs/brief.md` "The Test for a Feature") or is not shown. Each is worked out in the background app, where its sources are, and sent to the UI only when its shown value changes, so that the UI only draws (ADR 0043) and does nothing while nothing changes (ADR 0044). Each is sent only while a UI is connected with the overlay on, and as a UI connects with its value now, none included, since the UI starts afresh with each game. Its code: `OverlayReadings` and `EarningsWatch` in the background app (`docs/app-pipe.md` "The Overlay"), and `HydrogenPanel`, `TripFuelPanel` and `EarningsPanel` over their models in the UI. In the interactive mode each shows whole, and says so when it has no reading.
+The derived readings (`docs/brief.md` "Derived Readings") as panels. Each passes the test for a feature (`docs/brief.md` "The Test for a Feature") or is not shown. Each is worked out in the background app, where its sources are, and sent to the UI only when its shown value changes, so that the UI only draws (ADR 0043) and does nothing while nothing changes ("Its Memory and CPU"). Each is sent only while a UI is connected with the overlay on, and as a UI connects with its value now, none included, since the UI starts afresh with each game. Its code: `OverlayReadings` and `EarningsWatch` in the background app (`docs/app-pipe.md` "The Overlay"), and `HydrogenPanel`, `TripFuelPanel` and `EarningsPanel` over their models in the UI. In the interactive mode each shows whole, and says so when it has no reading.
 
 ### Which Pass the Test
 
@@ -237,6 +245,6 @@ The pipe's messages the overlay and the report window use, by direction, in shor
 
 ## Its Memory and CPU
 
-- **The UI's targets** are ADR 0044's, with the overlay shown beside the game, measured with `scripts/measure.ps1 -Ui` (`docs/app-measuring.md` "The UI Executable"). The panels' windows, the history's copy and the report window are inside the 150 MB. The step as the overlay first draws over the game (#564) is outside the growth rule's warm-up.
+- **The UI's targets**, with the overlay shown beside the game, and their reasons, are in `docs/app-measuring.md` "The UI Executable", measured with `scripts/measure.ps1 -Ui`. Every reading the overlay shows is measured against them, and one that changes says what it costs when it is added. The panels' windows, the history's copy and the report window are inside the 150 MB. The step as the overlay first draws over the game (#564) is outside the growth rule's warm-up.
 - **The background app's** history is bounded at 200 lines and 56 KiB as sent, and the readings are worked out from what it already holds, so its own targets are unchanged.
 - **The silent mode** saves about 510 MB of the background app's working set from the next start (`docs/voice.md` "The Silent Mode").

@@ -41,7 +41,7 @@ internal sealed partial class ConversationPanel : UserControl
 
     /// <summary>
     /// Scrolls the history to its end once the lines have changed, one scroll for a whole history shown at once, and none
-    /// while the panel is hidden, as in the always-on mode, so that no layout runs that nobody sees (ADR 0044).
+    /// while the panel is hidden, as in the always-on mode, so that no layout runs that nobody sees.
     /// </summary>
     private void ScrollToEndLater()
     {

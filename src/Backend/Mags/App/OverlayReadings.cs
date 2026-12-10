@@ -8,8 +8,8 @@ namespace Mags.App;
 /// <summary>
 /// The hydrogen and trip fuel panels' readings (docs/overlay.md "The Readings"), worked out in the background app from the
 /// callouts' own input, so that the panel and the callout read the same figures, and sent only when a shown value
-/// changes, so that the UI draws only then (ADR 0044). A plain class, fed on the dispatcher, so that a test drives it
-/// with made-up input and no app.
+/// changes, so that the UI draws only then (docs/app-measuring.md "The UI Executable"). A plain class, fed on the
+/// dispatcher, so that a test drives it with made-up input and no app.
 /// </summary>
 /// <param name="trip">What the game shows now: <see cref="CurrentTrip.Now"/>, read on the dispatcher.</param>
 /// <param name="time">The clock the hydrogen's gap is measured on, the same for every input whatever time it carries.</param>
