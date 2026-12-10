@@ -8,7 +8,7 @@ internal sealed record SqlQueryCall(string Id, string Sql) : CheckedCall(Id, Llm
 /// <summary>A game action the LLM chose, found among the phrase table's actions (GAME-11).</summary>
 internal sealed record GameActionCall(string Id, FixedPhrase Phrase) : CheckedCall(Id, LlmTools.GameAction);
 
-/// <summary>A call of <c>ship_build</c>, which takes no input until the build model exists (ADR 0040).</summary>
+/// <summary>A call of <c>ship_build</c>, which takes no input until the build model exists (docs/voice-llm-views.md "The Ship's Build").</summary>
 internal sealed record ShipBuildCall(string Id) : CheckedCall(Id, LlmTools.ShipBuild);
 
 /// <summary>A call the code refused, so that no query runs: its reason is from a fixed set in the code.</summary>

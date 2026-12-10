@@ -8,7 +8,7 @@ A companion app for Star Citizen, written in C# and published as one NativeAOT e
 - **Nothing touches the game's process**: no injection, no reading its memory, because Easy Anti-Cheat must have nothing to object to.
 - **The code stays NativeAOT-compatible**: no serialisation or other code that relies on reflection, and every AOT or trim warning is fixed, because the app ships as one native executable.
 - **It acts in the game only on the player's command**, never on its own judgement, so that it stays a voice-command tool and not automation.
-- **The code computes every figure it gives the LLM**: the LLM may choose, in a query the code checks, which figures the code computes (ADR 0025), and is asked to say each as given. Nothing checks the answer's figures in the app; `measure-llm` reports the sentences with a figure no result held (ADR 0038).
+- **The code computes every figure it gives the LLM**: the LLM may choose, in a query the code checks, which figures the code computes (ADR 0025), and is asked to say each as given. Nothing checks the answer's figures in the app; `measure-llm` reports the sentences with a figure no result held (`docs/voice-llm-checking.md` "Checking the Answer").
 - **The player's data stays on the PC**: the ledger, telemetry frames and `Game.log` lines are never committed, never written to the app's log, and reach an outside service only as the fields an allow-list names, because they are personal data (`docs/brief.md` "Personal Data").
 
 ## Neighbouring Repositories

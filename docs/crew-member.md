@@ -174,7 +174,7 @@ The HUD shows the shields but not the armour, the hull or the components' state,
 >
 > **Crew member:** Noted about the power plant. Faction ABC offers it, but only at Senior Contractor. When you last told me, you were an Applicant with them, so you're looking at at least 60 missions.
 
-The crew member asks what it can't know, keeps the answer, builds on what the player told it before, and takes a correction without arguing. "The best choice" is the build model's, for the goal of power: worked out in code from the ship's whole configuration, never judged by the LLM from one part's stats (ADR 0040).
+The crew member asks what it can't know, keeps the answer, builds on what the player told it before, and takes a correction without arguing. "The best choice" is the build model's, for the goal of power: worked out in code from the ship's whole configuration, never judged by the LLM from one part's stats (`docs/voice-llm-views.md` "The Ship's Build").
 
 Until the build model exists, the first line is declined: Mags says the books can't weigh a build yet, and names no part and no figure, through the stub of the build model's tool, `ship_build` (`docs/voice-llm-views.md` "The Ship's Build"). It is declined rather than answered from one part's stats, since a part better on its own may be worse in the ship's build, and the model, judging one part at a time, named a part by rules it doesn't know and worked out its gain, a figure no result held (#503, #513). "Where can I get the blueprint" is answered as ever, by `query`, and so is a comparison of two parts the player names (`docs/crew-member-query.md` "The Universe's Views").
 

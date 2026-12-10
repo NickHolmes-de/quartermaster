@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-06.
+Folded into docs/voice-llm-views.md "The Ship's Build", 2026-12-10.
 
 ## Context
 

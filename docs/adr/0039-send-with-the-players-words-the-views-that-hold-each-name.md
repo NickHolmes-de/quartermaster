@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-06.
+Folded into docs/voice-llm.md "One Exchange", 2026-12-10.
 
 ## Context
 

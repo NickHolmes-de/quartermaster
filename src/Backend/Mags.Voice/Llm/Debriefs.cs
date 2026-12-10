@@ -10,8 +10,8 @@ namespace Mags.Voice.Llm;
 /// <summary>
 /// Speaks a debrief (docs/voice-debriefs.md "The Debriefs"): the code has worked out every figure; the LLM words them
 /// in one request with no tools, so that nothing it returns can act in the game (GAME-16), and the code checks only
-/// that the whole text keeps to the debrief's length before any of it is spoken; its numbers are not checked (ADR
-/// 0038). With no key, past the hourly bound (CLOUD-7), when the request fails, when the text is not the debrief's
+/// that the whole text keeps to the debrief's length before any of it is spoken; its numbers are not checked
+/// (docs/voice-llm-checking.md "Checking the Answer"). With no key, past the hourly bound (CLOUD-7), when the request fails, when the text is not the debrief's
 /// length or when the wording fails in any other way, the debrief is the fallback, a template filled with the same
 /// figures, so that a debrief works offline. Either way it is spoken as a debrief, which lets a callout in between its
 /// sentences. The log names the kind and whose words it was, never a figure or a word; its request is sent, timed and

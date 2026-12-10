@@ -843,7 +843,7 @@ public sealed class StoreQueryToolTests : IDisposable
         Assert.False(result.IsError);
         Assert.Contains("50,000", result.Text(), StringComparison.Ordinal);
 
-        // measure-llm's check still tells the query's own number from one the store gave (ADR 0038).
+        // measure-llm's check still tells the query's own number from one the store gave (docs/voice-llm-checking.md "Checking the Answer").
         var check = new AnswerCheck(DateOnly.Parse(Today, CultureInfo.InvariantCulture));
         check.Ran(Run("SELECT 50000 AS profit_auec"));
         Assert.Equal("50,000", Assert.Single(check.Failures(["You made 50,000."])).Failed);

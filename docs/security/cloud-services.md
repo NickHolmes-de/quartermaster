@@ -34,7 +34,7 @@ What the LLM returns is untrusted input (`docs/security/README.md` "Principles")
 
 > **CLOUD-9** `[Voice]` The app MUST refuse a cloud response larger than a bound it names, set well above the largest it expects, and a refused or unreadable response MUST end only its exchange, never the app (T40).
 
-> **CLOUD-10** Withdrawn by ADR 0038. It required every number of an answer to be one a query of the exchange returned, and an answer with any other to be cut. The app now speaks an answer and a debrief without checking their numbers, and `measure-llm` keeps the check, its rule on a query's own numbers included, as a measure that cuts nothing (`docs/voice-llm-checking.md` "Checking the Answer").
+> **CLOUD-10** Withdrawn (`docs/voice-llm-checking.md` "Checking the Answer"). It required every number of an answer to be one a query of the exchange returned, and an answer with any other to be cut. The app now speaks an answer and a debrief without checking their numbers, and `measure-llm` keeps the check, its rule on a query's own numbers included, as a measure that cuts nothing (`docs/voice-llm-checking.md` "Checking the Answer").
 
 > **CLOUD-11** `[Voice]` Text sent to text-to-speech MUST be sent as plain text, never inside markup such as SSML, with the characters GAME-13 replaces replaced, so that text from the game can't change what is spoken or how (T38).
 

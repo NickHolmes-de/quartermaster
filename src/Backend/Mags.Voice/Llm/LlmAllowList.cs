@@ -28,7 +28,7 @@ public static class LlmAllowList
         situation is { } known ? SituationTable.Start + SituationTable.Words[known] + "." : null;
 
     /// <summary>
-    /// The names' line for the first message (ADR 0039, docs/crew-member-query.md "The Universe's Views"): each name of
+    /// The names' line for the first message (docs/voice-llm.md "One Exchange", docs/crew-member-query.md "The Universe's Views"): each name of
     /// <c>ships</c>, <c>components</c> or <c>items</c> the player's words hold, at most four, with the views that hold
     /// it and its type, from the universe's database, holding no figure; null with none.
     /// </summary>

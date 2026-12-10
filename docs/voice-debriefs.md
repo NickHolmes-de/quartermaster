@@ -4,7 +4,7 @@ The part of voice (`docs/voice.md`) on the debriefs and their fallback, and on t
 
 ## The Debriefs
 
-A debrief tells the player, in a few sentences, what a run or a session earned and how it compares, from figures the code worked out (`CLAUDE.md` "Ground Rules"). The LLM words it, Claude Sonnet 5.5 (`docs/voice-llm-models.md` "The Models"), and it is spoken as the LLM wrote it, its numbers unchecked (ADR 0038).
+A debrief tells the player, in a few sentences, what a run or a session earned and how it compares, from figures the code worked out (`CLAUDE.md` "Ground Rules"). The LLM words it, Claude Sonnet 5.5 (`docs/voice-llm-models.md` "The Models"), and it is spoken as the LLM wrote it, its numbers unchecked (`docs/voice-llm-checking.md` "Checking the Answer").
 
 ### When One Is Given
 

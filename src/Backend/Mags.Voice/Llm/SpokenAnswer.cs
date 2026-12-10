@@ -5,7 +5,7 @@ using Mags.Voice.Speaking;
 namespace Mags.Voice.Llm;
 
 /// <summary>
-/// An exchange's answer as it streams in, split into sentences, each queued to be spoken unchecked (ADR 0038). In a
+/// An exchange's answer as it streams in, split into sentences, each queued to be spoken unchecked (docs/voice-llm-checking.md "Checking the Answer"). In a
 /// round that may yet call a tool, the sentences wait for the response's end, so that no preamble is spoken; in the
 /// last round, which can call none, each is spoken as it is complete. A speaker's label and the reasoning the answer
 /// opens with are not spoken (<see cref="SpeakerLabel"/>, <see cref="Reasoning"/>).

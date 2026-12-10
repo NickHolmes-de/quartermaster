@@ -5,7 +5,7 @@ namespace Mags.Voice.Llm;
 
 /// <summary>
 /// The LLM's tools (docs/voice-llm.md "The LLM"): <c>query</c>, the one tool that reads (docs/voice-llm-views.md "The Store's Query"), <c>ship_build</c>,
-/// which judges a ship's build (ADR 0040), and the game's actions. <c>query</c>'s SQL is its one free text, run on the
+/// which judges a ship's build (docs/voice-llm-views.md "The Ship's Build"), and the game's actions. <c>query</c>'s SQL is its one free text, run on the
 /// guarded connection alone; <c>ship_build</c> takes no input; <c>game_action</c>'s action is an enum, written as the
 /// tool's schema and checked here. A call that fails a check is refused with its reason, and runs nothing.
 /// </summary>
@@ -16,7 +16,7 @@ public static class LlmTools
     public const string ShipBuild = "ship_build";
 
     /// <summary>
-    /// The <c>ship_build</c> tool (ADR 0040, docs/voice-llm-views.md "The Ship's Build"): until the build model exists it
+    /// The <c>ship_build</c> tool (docs/voice-llm-views.md "The Ship's Build"): until the build model exists it
     /// takes no input and its result is <see cref="ShipBuildNote"/>, so that a request to improve a ship, or for a
     /// better part than one fitted, is declined with no part named. It is a tool rather than a sentence of the system
     /// prompt, since the model, told to query nothing, reasoned aloud over whether to, and stopped short in other
@@ -28,7 +28,7 @@ public static class LlmTools
         """{"type": "object", "properties": {}, "additionalProperties": false}""");
 
     /// <summary>
-    /// What <c>ship_build</c> answers until the build model exists (ADR 0040): that a build can't be weighed yet, with
+    /// What <c>ship_build</c> answers until the build model exists (docs/voice-llm-views.md "The Ship's Build"): that a build can't be weighed yet, with
     /// no part and no figure.
     /// </summary>
     public const string ShipBuildNote =

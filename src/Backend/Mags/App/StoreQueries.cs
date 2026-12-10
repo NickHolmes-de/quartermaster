@@ -9,7 +9,7 @@ namespace Mags.App;
 /// query the store is made fresh (<see cref="StoreFill.BeforeQueryAsync"/>), and the query runs on the guarded
 /// read-only connection, which attaches the store's databases (<see cref="StoreFill.Databases"/>) with the views over
 /// them (<see cref="QueryViews.Open"/>) and the places' functions over the store of places the app holds (<see
-/// cref="PlaceFunctions"/>), opened at the first query and kept; the universe's names (ADR 0039) are read on it, and
+/// cref="PlaceFunctions"/>), opened at the first query and kept; the universe's names (docs/voice-llm.md "One Exchange") are read on it, and
 /// kept while the store of places is the same one. One query runs at a time, off the dispatcher. With no
 /// store, as when SQLite failed to open it, or one that can't be made fresh or opened, a query is answered <see
 /// cref="StoreQueryTool.NoStoreNote"/>, and the failure is logged by its type alone (DATA-6).
@@ -72,7 +72,7 @@ internal sealed class StoreQueries(Func<StoreFill?> fill, AppLog log) : IStoreQu
     }
 
     /// <summary>
-    /// The universe's names (ADR 0039), read on the queries' connection, opened as for a query, and kept while the
+    /// The universe's names (docs/voice-llm.md "One Exchange"), read on the queries' connection, opened as for a query, and kept while the
     /// store of places is the same one, since the universe's file is loaded into the store as the store of places is
     /// read from it (<see cref="PlacesStatus"/>), so that names written since are never read from an older copy. A read
     /// refused, as one past its 250 ms, gives none, kept as a read is, so that no exchange waits on it again until the

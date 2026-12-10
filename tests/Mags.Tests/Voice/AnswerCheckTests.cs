@@ -3,7 +3,7 @@ using Mags.Voice.Llm;
 namespace Mags.Tests.Voice;
 
 /// <summary>
-/// The number check as <c>measure-llm</c> runs it on a whole answer (ADR 0038): what a query's run allows, and every
+/// The number check as <c>measure-llm</c> runs it on a whole answer (docs/voice-llm-checking.md "Checking the Answer"): what a query's run allows, and every
 /// failing sentence reported with its figure and kind.
 /// </summary>
 public sealed class AnswerCheckTests

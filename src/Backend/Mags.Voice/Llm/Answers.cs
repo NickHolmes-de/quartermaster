@@ -10,12 +10,12 @@ namespace Mags.Voice.Llm;
 
 /// <summary>
 /// Answers what the player asked that no fixed phrase matched, through the LLM with <c>query</c>, <c>ship_build</c> and
-/// <c>game_action</c> as its tools (docs/voice-llm.md "The LLM", ADR 0012, docs/voice-llm-views.md "The Store's Query", ADR 0040). One exchange is at most four requests (CLOUD-5), the
+/// <c>game_action</c> as its tools (docs/voice-llm.md "The LLM", ADR 0012, docs/voice-llm-views.md "The Store's Query" and "The Ship's Build"). One exchange is at most four requests (CLOUD-5), the
 /// last sent with <c>tool_choice</c> <c>none</c> so that the loop ends in an answer; nothing retries (CLOUD-3); each
 /// request has 15 seconds and the exchange 30 (CLOUD-4); each caps its output at 1,024 tokens (CLOUD-6); and at most 60
 /// exchanges start in an hour (CLOUD-7). The code runs each query the LLM calls, after checking its input, and sends
-/// back only the allow-list's records (DATA-13). The answer is spoken as the LLM wrote it, with no number check (ADR
-/// 0038): <c>measure-llm</c> checks it afterwards (<see cref="AnswerCheck"/>). Nothing of the exchange is kept beyond
+/// back only the allow-list's records (DATA-13). The answer is spoken as the LLM wrote it, with no number check
+/// (docs/voice-llm-checking.md "Checking the Answer"): <c>measure-llm</c> checks it afterwards (<see cref="AnswerCheck"/>). Nothing of the exchange is kept beyond
 /// it (DATA-19): the log names the requests' times and token counts and the tools called, never the words, a
 /// parameter, a result or the answer. Only a build published with the transcript hands each exchange's line to
 /// <c>transcribe</c> (DATA-30). The player's words of the last two exchanges that ended in an answer are the one
@@ -451,7 +451,7 @@ public sealed class Answers(
 
             // GAME-11 and GAME-16: actions are carried out only from the answer to the first request, and only when that
             // answer calls no query; the exchange then ends. The names' line is the app's reference data, not text from
-            // the game, so it stops no action (ADR 0041). A typed question carries out none at all (LOCAL-17): an
+            // the game, so it stops no action (GAME-16). A typed question carries out none at all (LOCAL-17): an
             // action its model asks for, though it was offered none, is refused below and the exchange goes on.
             if (round == 1 && queries.Count == 0 && !typed)
             {
@@ -542,7 +542,7 @@ public sealed class Answers(
     public const string NamesLine = "The first request carries the names the books hold";
 
     /// <summary>
-    /// The line of the universe's names the player's words hold (ADR 0039, <see cref="LlmAllowList.Names"/>), sent as a
+    /// The line of the universe's names the player's words hold (docs/voice-llm.md "One Exchange", <see cref="LlmAllowList.Names"/>), sent as a
     /// block of its own after the opening, so that the model reads it as the code's and never as the player's; null
     /// with no store, no name said, or a read that failed, which is logged by its type alone, and the exchange goes on.
     /// The names it sends are handed to <c>namesSent</c>, which only <c>measure-llm</c> gives, for its number check (#521).
@@ -644,7 +644,7 @@ public sealed class Answers(
     }
 
     /// <summary>
-    /// <c>ship_build</c>'s result until the build model exists (ADR 0040): the code's fixed note that a build can't be
+    /// <c>ship_build</c>'s result until the build model exists (docs/voice-llm-views.md "The Ship's Build"): the code's fixed note that a build can't be
     /// weighed yet, so that no part is named.
     /// </summary>
     private (ReadOnlyMemory<byte> Json, bool Refused) ShipBuildResult()

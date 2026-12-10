@@ -1,8 +1,8 @@
 namespace Mags.Voice.Llm;
 
 /// <summary>
-/// The number check as <c>measure-llm</c> runs it on a whole answer (ADR 0038, docs/voice-llm-checking.md "Checking
-/// the Answer"): today's date and month, and the values, names and inputs of each <c>query</c> the exchange ran and the
+/// The number check as <c>measure-llm</c> runs it on a whole answer (docs/voice-llm-checking.md "Checking the
+/// Answer"): today's date and month, and the values, names and inputs of each <c>query</c> the exchange ran and the
 /// store did not refuse, are allowed; every sentence with a number or date no result holds is reported, and none is cut.
 /// The background app runs no check: it speaks every sentence.
 /// </summary>

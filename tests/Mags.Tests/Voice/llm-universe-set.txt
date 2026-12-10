@@ -4,7 +4,7 @@
 # Its lines are read as llm-measure-set.txt's. Every name is said as a player says it ("Super Hornet", "Senior
 # Contractor", "Quantanium"), so that matching with LIKE is measured. Two lines ask, beside a figure, what is not known:
 # a power plant's heat, and the best spot across places, which the run's answers show (--answers). One line asks for a
-# better part, through ship_build: until the build model exists it is declined with no part named (ADR 0040), which only
+# better part, through ship_build: until the build model exists it is declined with no part named (docs/voice-llm-views.md "The Ship's Build"), which only
 # its answer shows.
 # Run with: mags voice measure-llm --set tests/Mags.Tests/Voice/llm-universe-set.txt --answers
 # Ship Stats.

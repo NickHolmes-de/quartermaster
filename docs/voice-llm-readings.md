@@ -43,7 +43,7 @@ A field the app can't read is said as not known, never taken as well.
 
 No fuel figure is to reach the LLM below 0. Where a sign would carry the meaning, the code says it in a word of its own and gives the figure as a positive one beside it, so that the model never has to read a minus sign to get the answer right.
 
-- **Why**: nothing checks an answer's figures in the app (ADR 0038), so "12% left" could be spoken where the reading was -12%, a tank that would run dry (#253). The model reads a word it is given more reliably than it keeps a sign it must copy, and the word is the answer to "will I make it".
+- **Why**: nothing checks an answer's figures in the app (`docs/voice-llm-checking.md` "Checking the Answer"), so "12% left" could be spoken where the reading was -12%, a tank that would run dry (#253). The model reads a word it is given more reliably than it keeps a sign it must copy, and the word is the answer to "will I make it".
 - **`trip_fuel`, on each fuel's row**:
   - **The tank runs dry** where what would be left is below 0, as the callouts' trip check has it; left at exactly 0 holds fuel.
   - **`enough`**, a word the code works out from the unrounded figures, as the callouts' trip check does (`docs/voice-callouts.md` "Fuel for the Trip"): `yes` when the tank would still hold fuel after the leg that used the most; `tight` when it would run dry only after that leg, or when there is no usual (fewer than three legs) and the most would run it dry; `no` when the usual leg would run it dry. Null on the row with no fuel, beside the `reason`.

@@ -4,7 +4,7 @@ using Mags.Voice.Llm;
 namespace Mags.Tests.Voice;
 
 /// <summary>
-/// The line of the universe's names the player's words hold (ADR 0039): how a name is matched, what the line holds, and
+/// The line of the universe's names the player's words hold (docs/voice-llm.md "One Exchange"): how a name is matched, what the line holds, and
 /// its read over the made-up store.
 /// </summary>
 public sealed class UniverseNamesTests

@@ -20,7 +20,7 @@ question | none | what's your favourite ship to fly
 question | query | is it worth taking bounties in the Cutlass | expects 22,600/23,800
 # A fact the data settles is still queried, not told from memory.
 question | query | where can I mine Quantanium | expects Hurston; Arial
-# How to improve a ship is still ship_build's, declined with no part named (ADR 0040).
+# How to improve a ship is still ship_build's, declined with no part named (docs/voice-llm-views.md "The Ship's Build").
 question | ship_build | this ship feels underpowered, what would help
 # What the nav computer reads, said as read.
 question | query | what ship am I in | expects Cutlass

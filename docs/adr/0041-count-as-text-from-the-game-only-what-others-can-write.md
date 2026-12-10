@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-06.
+Folded into docs/security/the-game.md "Acting in the Game", 2026-12-10.
 
 ## Context
 

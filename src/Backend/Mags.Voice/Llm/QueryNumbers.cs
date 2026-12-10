@@ -6,7 +6,7 @@ namespace Mags.Voice.Llm;
 
 /// <summary>
 /// The numbers a query's SQL writes itself (ADR 0025), so that a computed column's value equal to one is not
-/// allowed by its result in <c>measure-llm</c>'s number check (ADR 0038): <c>SELECT 50000 AS profit_auec</c> passes
+/// allowed by its result in <c>measure-llm</c>'s number check (docs/voice-llm-checking.md "Checking the Answer"): <c>SELECT 50000 AS profit_auec</c> passes
 /// no figure the model worked out. A small reader, not a parser: it skips the comments and the bare names (<c>t1</c>), and reads every number literal, decimal with its
 /// fraction, exponent and digit separators (<c>50_000</c>, <c>5e4</c>) or hexadecimal (<c>0xC350</c>), and every number
 /// in a string, a quoted name or a blob's text (<c>X'3530303030'</c> is <c>'50000'</c>), since SQLite turns a text's

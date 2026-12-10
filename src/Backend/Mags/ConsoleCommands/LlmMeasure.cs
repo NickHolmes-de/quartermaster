@@ -105,7 +105,7 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
 /// <param name="Rounds">The requests the exchange made, at most <see cref="Answers.MostRequests"/>.</param>
 /// <param name="Failures">
 /// Each sentence of the answer that fails the number check, in order, with the number or date that failed, as written
-/// in it, and its kind; the check cuts none (ADR 0038). Each sentence is printed with its number, so that the reading of
+/// in it, and its kind; the check cuts none (docs/voice-llm-checking.md "Checking the Answer"). Each sentence is printed with its number, so that the reading of
 /// a failed number is seen rather than guessed (#322). It answers a made-up utterance from the made-up store, and is
 /// printed to the console only (DATA-19).
 /// </param>
@@ -192,7 +192,7 @@ internal sealed record MeasuredResult(MeasuredUtterance Utterance, bool Right, b
 /// sentence (docs/voice-llm-models.md "The Models"). The developer runs it, never the tests, so that the tests call no
 /// service. Its exchanges count against the hourly bound like any (CLOUD-7), so a set holds at most 60. Each line gives
 /// the rounds the exchange took and, for each sentence of the answer that fails the number check, which runs on the
-/// whole answer once it is spoken and cuts nothing (<see cref="AnswerCheck"/>, ADR 0038), the number that failed and
+/// whole answer once it is spoken and cuts nothing (<see cref="AnswerCheck"/>, docs/voice-llm-checking.md "Checking the Answer"), the number that failed and
 /// its kind, with each sentence on a line below, and, for an answer that names the game, the app or a patch, the word, with its sentence
 /// on the line below (docs/voice-llm.md "The Crew Member"); the summary says how many answers stayed in the world.
 /// <paramref name="thinking"/> runs it with thinking off, as the app does, or adaptive at low effort, to compare the
@@ -581,7 +581,7 @@ internal sealed partial class LlmMeasure(ILlmClient client, IKeyStore keys, Time
         var cut = heard.Any(s => s is ClipSaying { Clip: ClipTable.NoAnswer });
         var texts = heard.Select(s => s.Value).OfType<TextSaying>().ToList();
 
-        // The whole answer is checked once it is spoken, against what every query the store ran gave (ADR 0038), with
+        // The whole answer is checked once it is spoken, against what every query the store ran gave (docs/voice-llm-checking.md "Checking the Answer"), with
         // the names the exchange's names' line sent taken out as a result's are (#521), and so are the line's own allowed words (#661).
         var failures = Failures(utterance, named, queries, today, texts.Select(t => t.Text));
         var outOfWorld = texts.Select(s => (Word: OutOfWorld(s.Text), s.Text)).FirstOrDefault(s => s.Word is not null);

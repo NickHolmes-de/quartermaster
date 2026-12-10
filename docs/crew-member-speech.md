@@ -39,7 +39,7 @@ The opening of both prompts, `Answers.Persona`, which the debriefs' prompt opens
 - **No data behind the question**, the most common kind:
   - where the player is, asked before any quantum jump in the session, so `now` has no place (4.10's limit, #58, #348);
   - what cargo to haul to a city for profit: there are no prices until UEX's (`docs/security/cloud-services.md` "The Price Download");
-  - how to give the ship more power, asked twice: `ship_build` declines until Ship Builds (ADR 0040);
+  - how to give the ship more power, asked twice: `ship_build` declines until Ship Builds (`docs/voice-llm-views.md` "The Ship's Build");
   - which ship to take for a trip: the ships the player owns are the notebook's (`docs/crew-member-gaps.md`).
   - Each was answered with a decline. With lore and opinion allowed (`docs/brief.md` "The LLM's Place"), the last two can have an opinion with no figure: which kind of ship suits the trip, what hauling is like. Where the player is, a price and a better part stay facts the data settles, so they stay declines until their sources exist.
 - **Reasoning spoken**: a no-tool answer to a mic check opened with two sentences about the player in the third person. `StatementSentence` (#494) covers reasoning only about what the player tells. A round that ends in a call speaks none of its text (`docs/voice-llm.md` "One Exchange"); one that calls no tool speaks what it holds, but for the reasoning it opens with, which the code holds back ("The Persona"). Every round that called a tool opened with such a preamble too, which the code held back as designed.
@@ -64,7 +64,7 @@ The opening of both prompts, `Answers.Persona`, which the debriefs' prompt opens
 | `ToolsSentence`: several queries at once, a chain | #203 | Yes: the model ran one query a round | Kept |
 | `game_action` only when asked, never with `query` | ADR 0012, GAME-11, GAME-16 | Yes, and it is a ground rule | Kept |
 | "Query for every figure, with no text before the calls" | #142 | Its second half, no: the code holds a calling round's text | Said as what to do: query first, then speak |
-| Copy each figure, work out none | ADR 0025, ADR 0038 | Yes, and it is a ground rule | Kept |
+| Copy each figure, work out none | ADR 0025, `docs/voice-llm-checking.md` "Checking the Answer" | Yes, and it is a ground rule | Kept |
 | `DateSentence` | #430 | Yes: measured | Kept |
 | A count or total said, `CountSentence` | #258, #436 | Yes: measured | Kept as one sentence |
 | One to three plain sentences, answer first | #326 | Yes | The answer first kept; the length now set by the moment (`LengthSentence`, #668), with "what can you do" allowed its three |
@@ -202,7 +202,7 @@ The measure set ("The Models" in `docs/voice-llm-models.md`) gains lines for the
   - **Reasoning**: an answer the model opened with reasoning, a sentence naming a query or "the player" with no digit, is counted the same way, with each sentence held back printed below its line, since the app holds it back (`docs/voice-llm.md` "The Crew Member", #659).
   - **The no-tool questions**: the share that called no tool and answered in one sentence, in up to three about Mags himself, or in up to eight for a story of his past.
   - **The register**: each situation's line against its sentences (one under fire, two with a major item or fuel low, eight for a story otherwise, five in port, three otherwise, `MeasuredUtterance.MostSentences`), and the time to the first sentence.
-- **A line's allowed words**: a set line may have a column starting `allows ` before its `expects ` column, or last with none: words joined by `;`, which the number check takes as held, as it takes the names' line's. A name Mags brings from lore can't be listed in advance, and one with a number word in it would fail the check, though the app speaks the answer unchecked (ADR 0038), so the line that asks about it names it: the character's set's "what do you make of the Nine Tails" has `allows Nine Tails` (#661).
+- **A line's allowed words**: a set line may have a column starting `allows ` before its `expects ` column, or last with none: words joined by `;`, which the number check takes as held, as it takes the names' line's. A name Mags brings from lore can't be listed in advance, and one with a number word in it would fail the check, though the app speaks the answer unchecked (`docs/voice-llm-checking.md` "Checking the Answer"), so the line that asks about it names it: the character's set's "what do you make of the Nine Tails" has `allows Nine Tails` (#661).
 - **Whether a tone fits is a listener's**: the developer reads the printed answers and hears Mags in play, and files what is wrong (`CLAUDE.md` "Working Conventions").
 - **Memory** gets a line once the notebook is built: "do I have a blueprint for the XYZ power plant", with a made-up row the player told, whose answer is to say "you told me".
 - **Goals met** are not in the set, since no LLM speaks them. The watch's tests cover their forms, the wait in a fight and the mute's hold.
