@@ -56,9 +56,9 @@ internal sealed record MeasuredUtterance(bool IsCommand, IReadOnlyList<string> E
     public IReadOnlyList<string> AllowedWords => Allows ?? [];
 
     /// <summary>
-    /// The most sentences its answer may take in its situation (docs/crew-member-speech.md "The Measure"): one under
-    /// fire, two with fuel low or a major item in the note, eight for a story of his past otherwise, five in port, and
-    /// three otherwise.
+    /// The most sentences its answer may take in its situation (docs/crew-member-speech.md "How the Prompts Are
+    /// Built", "The Tone From the Situation"): one under fire, two with fuel low or a major item in the note, eight for a story of his past
+    /// otherwise, five in port, and three otherwise.
     /// </summary>
     public int MostSentences =>
         Situation == Voice.Llm.Situation.UnderFire ? 1

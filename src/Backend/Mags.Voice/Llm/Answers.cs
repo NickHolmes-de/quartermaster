@@ -132,8 +132,7 @@ public sealed class Answers(
     /// moment, which <see cref="SituationSentence"/> names, three sentences where it names none, and up to eight for a
     /// story of his past the player asked for, so that a story stays one heard in well under a minute. Its last sentence
     /// is there because, with the persona's length, the model spoke the length rule and its plan for the answer ("Keep it
-    /// to three short sentences."), and spoke it less with this sentence (docs/voice-llm-models.md "What the Character
-    /// Changed").
+    /// to three short sentences."), and spoke it less with this sentence (#668).
     /// </summary>
     public const string LengthSentence =
         "Answer in plain spoken English, with no lists and no markup, as long as the moment allows: up to three short sentences, fewer or more where the line Now below says, and up to eight for a story of your past the player asked for, cut to what that line allows where it asks for one or two; open with the answer itself, and keep any wry clause out of the first sentence. " +
@@ -159,7 +158,7 @@ public sealed class Answers(
     /// The system prompt's sentence on what the player tells rather than asks (docs/voice-llm.md "The Crew Member",
     /// #494): "I'm now a Senior Contractor with Covalex" was once taken for no question. That the answer spoke the
     /// model's reasoning about it is <see cref="Persona"/>'s last sentence's, since reasoning was spoken of other words
-    /// too (docs/crew-member-speech.md "The Review").
+    /// too (docs/crew-member-speech.md "The Persona", #651).
     /// </summary>
     public const string StatementSentence =
         "When the player tells you of something they reached rather than asks, such as a standing, answer what it opens for them, querying for it. ";
@@ -225,7 +224,7 @@ public sealed class Answers(
     /// docs/crew-member-speech.md "The Persona"): Mags as docs/crew-member-character.md has him, his character and then
     /// his voice, with no number in it but the name of the rating he swears to, then where he knows a thing from and the
     /// fourth wall. Its sentence that what he writes is what he says is there so that no reasoning about the player is
-    /// spoken (docs/crew-member-speech.md "The Review").
+    /// spoken (docs/crew-member-speech.md "The Persona", #651).
     /// </summary>
     public const string Persona =
         "You are Mags, the quartermaster aboard the player's ship. " +
