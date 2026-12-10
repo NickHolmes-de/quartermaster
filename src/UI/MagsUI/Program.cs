@@ -4,7 +4,7 @@ using Avalonia;
 namespace MagsUI;
 
 /// <summary>
-/// The UI executable's entry point (ADR 0043, docs/app.md "The UI Executable"): one instance in the session, whose
+/// The UI executable's entry point (ADR 0043, docs/app-ui.md): one instance in the session, whose
 /// window a second start brings forward.
 /// </summary>
 internal static class Program

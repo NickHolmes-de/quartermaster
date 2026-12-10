@@ -5,7 +5,7 @@ namespace MagsUI.Pages;
 
 /// <summary>
 /// The app's state in the UI's own words, as the settings window's Status page and the overlay's status panel both say
-/// it (docs/app.md "The UI Executable", docs/overlay.md "The Status Panel"), so that the two never say it apart. The game's
+/// it (docs/app-ui.md "The Settings Window", docs/overlay.md "The Status Panel"), so that the two never say it apart. The game's
 /// channel and build come from its folder and <c>Game.log</c>, text the UI did not write, so they are cleaned (GAME-22).
 /// </summary>
 internal static class StatusWords

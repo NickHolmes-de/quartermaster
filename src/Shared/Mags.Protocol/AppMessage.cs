@@ -113,7 +113,7 @@ public closed record AppMessage
     public sealed record PanelsState(IReadOnlyList<PanelEntry> Entries) : AppMessage;
 
     /// <summary>
-    /// The game's telemetry service and what the build offers, for the Status page (docs/app.md "The UI Executable"):
+    /// The game's telemetry service and what the build offers, for the Status page (docs/app-ui.md "The Settings Window"):
     /// sent once a client connects, and again when either changes.
     /// </summary>
     /// <param name="Service">Whether the service is switched on or answers, as the setup check and the stream find it.</param>

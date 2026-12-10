@@ -3,7 +3,7 @@ namespace Mags.Protocol;
 /// <summary>
 /// The names and the protocol's version the background app and the UI executable share, so that each is written once:
 /// the protocol's version (docs/app-pipe.md "The Handshake"), the pipe's name (docs/app-pipe.md "The Pipe"), the UI's
-/// single instance and its arguments (docs/app.md "The UI Executable").
+/// single instance and its arguments (docs/app-ui.md).
 /// </summary>
 public static class Contract
 {

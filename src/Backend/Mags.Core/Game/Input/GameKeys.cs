@@ -5,7 +5,7 @@ namespace Mags.Game.Input;
 /// <summary>
 /// The keys as the game names them, for the parts that check a key against the player's bindings: the mute key, a
 /// push-to-talk key and the overlay's hotkey (docs/voice-listening.md "Muting the Chat", "Picking a Button";
-/// docs/app.md "The Overlay's Hotkey").
+/// docs/app-hotkey.md).
 /// </summary>
 public static class GameKeys
 {
@@ -57,7 +57,7 @@ public static class GameKeys
     /// The first action bound to one of the modifiers given as its key, with no modifier the combination does not hold,
     /// so that the game acts on it as the combination is pressed, since a modifier goes down before the key; null when
     /// none is. Either side's binding stands for both, since a hotkey of Windows' takes either side's modifier
-    /// (docs/app.md "The Overlay's Hotkey").
+    /// (docs/app-hotkey.md).
     /// </summary>
     public static BoundAction? BoundToModifier(ActionBindings bindings, bool ctrl, bool alt, bool shift)
     {

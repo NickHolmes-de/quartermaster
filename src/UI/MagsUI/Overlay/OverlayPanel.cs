@@ -64,7 +64,7 @@ internal closed record OverlayPanel
     /// <summary>Where the panel is until the player moves it (docs/overlay.md "Placing a Panel").</summary>
     public PanelPlace DefaultPlace => this switch
     {
-        // The top left, 24 pixels in from a 1920 by 1080 working area, as the placeholder was.
+        // The top left, 24 pixels in from a 1920 by 1080 working area.
         Status => new PanelPlace(PanelCorner.TopLeft, X: 0.0125, Y: 0.0222),
 
         // Below the status panel, halfway down, so that the two read as one column with room for the status panel's every

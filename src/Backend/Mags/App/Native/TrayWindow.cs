@@ -16,7 +16,7 @@ namespace Mags.App.Native;
 /// UI thread. It changes no state of the app: a click is handed to the app's commands, which post it to the
 /// dispatcher, and <see cref="SetTooltip"/> and <see cref="Close"/> may be called from any thread. The overlay's
 /// hotkey is registered on it, and a press read both from <c>WM_HOTKEY</c> and through the process's Raw Input reader,
-/// since the game blocks the first while it has the focus (docs/app.md "The Overlay's Hotkey").
+/// since the game blocks the first while it has the focus (docs/app-hotkey.md).
 /// </summary>
 internal sealed class TrayWindow(AppLog log, RawInputReader rawInput) : ITray
 {

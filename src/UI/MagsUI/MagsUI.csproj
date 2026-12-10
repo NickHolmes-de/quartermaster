@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- The UI executable: the app's windows, a facade over the background app that it reaches over the pipe (ADR 0043,
-       docs/app.md "The UI Executable"). -->
+       docs/app-ui.md). -->
   <PropertyGroup>
     <!-- The project's name is the assembly's, the executable's (MagsUI.exe) and the root namespace. -->
     <!-- A Windows program: no console opens with it. -->
@@ -34,7 +34,7 @@
   </ItemGroup>
 
   <!-- The third-party notices, kept at the repository's root, beside the executable in a build and a publish, so that
-       About shows them (docs/app.md "The UI Executable"). -->
+       About shows them (docs/app-ui.md "The Settings Window"). -->
   <ItemGroup>
     <None Include="..\..\..\THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

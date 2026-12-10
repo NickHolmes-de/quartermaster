@@ -18,7 +18,7 @@ namespace MagsUI;
 /// so started, unless it was started for the overlay alone, runs the link to the background app, shows each change of
 /// the link's state and the setup's in the window, opens a page the app asks for, and shows or hides the overlay as
 /// the app says. A window closed while the setup was not seen tells the app before the process may end. It ends once
-/// neither is shown (docs/app.md "The UI Executable").
+/// neither is shown (docs/app-ui.md).
 /// </summary>
 internal sealed partial class App : Application
 {
@@ -248,7 +248,7 @@ internal sealed partial class App : Application
         }
 
         // A window that opens takes the page asked for, or the one the setup's state chooses
-        // (docs/app.md "The UI Executable").
+        // (docs/app-ui.md).
         _settings.Opening(page?.Page, page?.Section);
         _window = new MainWindow { DataContext = _settings, ShowActivated = activate };
         _window.Closed += (_, _) =>

@@ -3,7 +3,7 @@ using Avalonia.Controls;
 namespace MagsUI;
 
 /// <summary>
-/// The settings window (docs/app.md "The UI Executable"): the pages in their order beside the page shown, the link's
+/// The settings window (docs/app-ui.md "The Settings Window"): the pages in their order beside the page shown, the link's
 /// sentence above it, and the first start's walk below it (<see cref="SettingsModel"/>). Every page scrolls in one
 /// scroll viewer, which goes back to the top as the page changes, so that a page never opens part-way down where the
 /// last one was left.

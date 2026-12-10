@@ -17,7 +17,7 @@ The channel is a named pipe between the background app and the UI process, which
 
 ## The Overlay's and the Report Window's Messages
 
-From Phase 3, the overlay and the report window send the app messages of their own (`docs/overlay.md` "The Pipe's Messages"): the overlay's switch and the silent mode, a panel's place, a typed question, a period of the report, and a label for an unplaced entry, which the ledger keeps as a later record. Any client of the pipe could send each, as it could the settings window's (T62, T68). None names a file, a program or an address, and LOCAL-13's rule on that holds for them.
+From Phase 3, the overlay and the report window send the app messages of their own (`docs/app-pipe.md` "The Overlay" and "The Report Window"): the overlay's switch and the silent mode, a panel's place, a typed question, a period of the report, and a label for an unplaced entry, which the ledger keeps as a later record. Any client of the pipe could send each, as it could the settings window's (T62, T68). None names a file, a program or an address, and LOCAL-13's rule on that holds for them.
 
 - **A typed question** is the one that reaches beyond the PC, to the LLM's service. It is an exchange without actions (LOCAL-17, `docs/overlay.md` "Typed Questions"), so that LOCAL-11 holds: the pipe takes no command that acts in the game, and none that answers a confirmation a spoken command is waiting for.
 - **A report** is worked out off the dispatcher, so that a client asking again and again would start work faster than it ends; one at a time keeps it bounded.
@@ -40,7 +40,7 @@ From the milestone The Settings, the window starts actions that reach beyond the
 
 ## The Links the UI Opens
 
-From The Settings, the About page opens the repository and its issues in the browser (`docs/app.md` "The UI Executable"). Windows opens an address in whatever handles its scheme, so an address the UI took from a message, a file or the notices it shows could start a program. The page asks for a link by name (`AboutLink`), never by address, and the addresses are constants of the UI's code (`AboutLinks`).
+From The Settings, the About page opens the repository and its issues in the browser (`docs/app-ui.md` "The Settings Window"). Windows opens an address in whatever handles its scheme, so an address the UI took from a message, a file or the notices it shows could start a program. The page asks for a link by name (`AboutLink`), never by address, and the addresses are constants of the UI's code (`AboutLinks`).
 
 > **LOCAL-15** `[Overlay]` The UI process MUST open in the browser only the fixed HTTPS addresses it is built with, chosen by a link's name and never by an address, and MUST NOT open one from a message, a file, the notices it shows or anything the player types (T62).
 

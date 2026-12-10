@@ -123,7 +123,7 @@ internal sealed class Launcher(
 
     /// <summary>
     /// Starts the UI executable directly, never through the shell, so that only the file beside this executable is
-    /// started. A UI already running brings its window forward and exits (docs/app.md "The UI Executable").
+    /// started. A UI already running brings its window forward and exits (docs/app-ui.md).
     /// </summary>
     public string? OpenUi(bool overlay, AppMessage.ShowPage? page = null, bool activate = true, AppMessage.ShowReport? report = null)
     {

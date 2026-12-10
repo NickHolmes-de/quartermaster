@@ -6,7 +6,7 @@ using MagsUI.Link;
 namespace MagsUI.Pages;
 
 /// <summary>
-/// Status (docs/app.md "The UI Executable"): the link, the game, the telemetry service, what the build offers, voice,
+/// Status (docs/app-ui.md "The Settings Window"): the link, the game, the telemetry service, what the build offers, voice,
 /// the ledger and how many steps that count are left, each from the app's typed messages and put into the UI's own
 /// words (<see cref="StatusWords"/>). It informs, and is not a step. Each part says it is not known while the app has
 /// not sent it since the window last connected.

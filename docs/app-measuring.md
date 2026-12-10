@@ -27,7 +27,7 @@ The results of `measure.ps1` on the developer's PC, the app published from the c
 
 ## The UI Executable
 
-The UI executable ("The UI Executable" in `docs/app.md`) has targets of its own with the overlay shown beside the game, set from the measurements below, since the overlay runs beside the game for a whole game session, and the background app's targets don't fit it: its working set is Avalonia's and Skia's, not voice's, and it writes no log to count collections from. Avalonia stays the overlay's renderer while it meets them.
+The UI executable (`docs/app-ui.md`) has targets of its own with the overlay shown beside the game, set from the measurements below, since the overlay runs beside the game for a whole game session, and the background app's targets don't fit it: its working set is Avalonia's and Skia's, not voice's, and it writes no log to count collections from. Avalonia stays the overlay's renderer while it meets them.
 
 - **Memory that does not grow** once the overlay has settled, by the growth rule above, after a warm-up of 5 minutes from the overlay's first frame over the game, so that the step as it first draws over it (#564) is not counted, and would otherwise read as growth in every run, hiding a real climb, over at least 30 minutes.
 - **Under 0.5 % of one core** while its reading does not change, the background app's own target, since the two run beside the game together. A reading that changes says what it costs when it is added.

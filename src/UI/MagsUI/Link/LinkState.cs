@@ -19,7 +19,7 @@ internal sealed record NotRunning;
 internal sealed record TurnedAway(RefusalReason Reason, int? AppVersion);
 
 /// <summary>
-/// Whether the window reached the background app (docs/app.md "The UI Executable"), and the sentence the window shows
+/// Whether the window reached the background app (docs/app-ui.md "The Link to the Background App"), and the sentence the window shows
 /// for it.
 /// </summary>
 internal union LinkState(Reaching, Connected, NotRunning, TurnedAway)

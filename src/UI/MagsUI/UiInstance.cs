@@ -4,7 +4,7 @@ using MagsUI.Native;
 namespace MagsUI;
 
 /// <summary>
-/// The guard that lets one UI process run in a Windows session (docs/app.md "The UI Executable"): a named mutex the
+/// The guard that lets one UI process run in a Windows session (docs/app-ui.md): a named mutex the
 /// first start holds until it exits, and a named event a second start sets, so that the first brings its window forward
 /// and the second exits.
 /// </summary>

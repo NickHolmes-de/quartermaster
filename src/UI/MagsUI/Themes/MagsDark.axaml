@@ -1,4 +1,4 @@
-<!-- Mags Dark: the app's look, dark only, on Fluent's dark variant (docs/app.md "The UI Executable"). Each colour is a
+<!-- Mags Dark: the app's look, dark only, on Fluent's dark variant (docs/app-ui.md "Mags Dark"). Each colour is a
      named resource, and a page takes a brush or a style class from here, never a colour of its own, so that the
      settings window and later windows look the same. The overlay keeps its own translucent look. -->
 <Styles xmlns="https://github.com/avaloniaui"

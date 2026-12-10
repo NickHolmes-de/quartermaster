@@ -11,7 +11,7 @@ a build with the transcript (-Transcript) and .dirty after that for uncommitted 
 do the symbols, so that the output is the two executables, Avalonia's native DLLs (Skia, HarfBuzz and ANGLE), the
 speech-to-text's, the voice's and SQLite's DLLs, the game's lexicon, and THIRD-PARTY-NOTICES.txt, the one
 documentation file shipped, which MagsUI.csproj publishes and the script checks is there
-(docs/app.md "The UI Executable"). Fails on any warning, the AOT and trim ones
+(docs/app-ui.md). Fails on any warning, the AOT and trim ones
 included, since a warning there means an executable may not run. Copies whisper.cpp's DLLs beside the executable (ADR
 0013): whisper.dll, ggml.dll, ggml-base.dll and the ggml-cpu-*.dll variants of the release pinned below,
 downloaded into artifacts/tools/ if absent and verified by the zip's SHA-256 (DEV-10); the app checks each DLL
@@ -188,7 +188,7 @@ try {
     Copy-Item $sqlite -Destination $folder
 
     # The third-party notices, the one documentation file shipped, which MagsUI.csproj publishes beside the
-    # executables and About shows (docs/app.md "The UI Executable").
+    # executables and About shows (docs/app-ui.md "The Settings Window").
     if (-not (Test-Path (Join-Path $folder 'THIRD-PARTY-NOTICES.txt'))) {
         Write-Host 'publish FAILED: THIRD-PARTY-NOTICES.txt was not published beside the executables' -ForegroundColor Red
         exit 1

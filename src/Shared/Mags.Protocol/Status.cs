@@ -27,7 +27,7 @@ public enum TelemetryService
 internal sealed class TelemetryServiceConverter() : JsonStringEnumConverter<TelemetryService>(JsonNamingPolicy.CamelCase, allowIntegerValues: false);
 
 /// <summary>
-/// What the game's build offers through its telemetry service (docs/app.md "The UI Executable"), from the actions
+/// What the game's build offers through its telemetry service (docs/app-ui.md "The Settings Window"), from the actions
 /// it listed in this game run and the setup check, never from a build number: a closed hierarchy, so that a number of
 /// actions is carried only with commands.
 /// </summary>

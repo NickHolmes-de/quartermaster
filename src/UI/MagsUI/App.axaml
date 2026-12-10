@@ -3,7 +3,7 @@
              x:Class="MagsUI.App"
              RequestedThemeVariant="Dark">
   <Application.Styles>
-    <!-- Mags Dark, dark only, on Fluent's dark variant (docs/app.md "The UI Executable"). -->
+    <!-- Mags Dark, dark only, on Fluent's dark variant (docs/app-ui.md "Mags Dark"). -->
     <StyleInclude Source="avares://MagsUI/Themes/MagsDark.axaml" />
   </Application.Styles>
 </Application>

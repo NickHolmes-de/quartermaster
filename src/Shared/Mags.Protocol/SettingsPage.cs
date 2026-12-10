@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace Mags.Protocol;
 
 /// <summary>
-/// A page of the settings window, in order (docs/app.md "The UI Executable"): the overview, Status, the
+/// A page of the settings window, in order (docs/app-ui.md "The Settings Window"): the overview, Status, the
 /// setup's steps in the first start's order, then Phrases, General and About. Written as its camelCase name, in a message and after
 /// <see cref="Contract.PageArgument"/>.
 /// </summary>
@@ -46,7 +46,7 @@ public enum SettingsPage
 }
 
 /// <summary>
-/// A section of Key Bindings (docs/app.md "The UI Executable"), in the page's order, which a page
+/// A section of Key Bindings (docs/app-ui.md "The Settings Window"), in the page's order, which a page
 /// asked for may name, so that a tray item or the overview opens the page at it. Written as its camelCase name, in
 /// <c>showPage</c> and after <see cref="Contract.SectionArgument"/>.
 /// </summary>

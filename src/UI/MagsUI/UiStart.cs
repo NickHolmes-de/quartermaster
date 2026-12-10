@@ -3,7 +3,7 @@ using Mags.Protocol;
 namespace MagsUI;
 
 /// <summary>
-/// How the background app started the UI (docs/app.md "The UI Executable"): for the overlay alone
+/// How the background app started the UI (docs/app-ui.md): for the overlay alone
 /// (<see cref="Contract.OverlayArgument"/>), or with its window at a page (<see cref="Contract.PageArgument"/>) and its
 /// section (<see cref="Contract.SectionArgument"/>), or with the report window in place of it
 /// (<see cref="Contract.ReportArgument"/>), at its unplaced entries' page (<see cref="Contract.UnplacedArgument"/>), and

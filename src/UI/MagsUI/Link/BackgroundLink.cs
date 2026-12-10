@@ -3,7 +3,7 @@ using Mags.Protocol;
 namespace MagsUI.Link;
 
 /// <summary>
-/// The UI's connection to the background app (docs/app.md "The UI Executable"): it makes the handshake, holds the
+/// The UI's connection to the background app (docs/app-ui.md "The Link to the Background App"): it makes the handshake, holds the
 /// connection while the app answers, and tries again while none is running, so that the window connects once the app
 /// starts. A refusal ends it, since a build that differs stays different. Each change of state is raised once, on the
 /// loop's thread, through <see cref="Changed"/>, and each state of the settings the app sends through

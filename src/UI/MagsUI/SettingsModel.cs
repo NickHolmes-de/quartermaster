@@ -7,7 +7,7 @@ using MagsUI.Pages;
 namespace MagsUI;
 
 /// <summary>
-/// What the settings window shows, which it binds to with compiled bindings (docs/app.md "The UI Executable"): the
+/// What the settings window shows, which it binds to with compiled bindings (docs/app-ui.md): the
 /// pages in their order, the page shown, the link's sentence and the settings' state (<see cref="StatusModel"/>), and
 /// the first start's walk.
 /// While the app's setup state says the player has not seen the window, the walk is offered: "Next" on the overview
@@ -68,7 +68,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     /// <summary>The action the app runs for the window, which disables the pages' others while it runs.</summary>
     public ActionModel Actions { get; } = new();
 
-    /// <summary>The pages, in order (docs/app.md "The UI Executable").</summary>
+    /// <summary>The pages, in order (docs/app-ui.md "The Settings Window").</summary>
     public IReadOnlyList<PageModel> Pages { get; }
 
     /// <summary>The overview.</summary>
@@ -216,7 +216,7 @@ internal sealed class SettingsModel : INotifyPropertyChanged
     public void Show(SettingsPage page) => Show(page, section: null);
 
     /// <summary>
-    /// The window opens (docs/app.md "The UI Executable"): at <paramref name="page"/> and its
+    /// The window opens (docs/app-ui.md "The Settings Window"): at <paramref name="page"/> and its
     /// <paramref name="section"/> when one is asked for, shown as it is; otherwise at the page the setup's state
     /// chooses, at once when the app has sent one since the window last connected, and else at Status until the first
     /// one comes.
