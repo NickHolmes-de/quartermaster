@@ -7,8 +7,8 @@ using Mags.Voice.Llm;
 namespace Mags.Tests.App;
 
 /// <summary>
-/// The places' functions <c>query</c> calls (ADR 0035, docs/crew-member-query.md "The Query"): <c>place_named</c>
-/// matches a name by <see cref="PlaceIndex"/>' matching and leaves as a name, alone (ADR 0036); <c>distance_km</c>
+/// The places' functions <c>query</c> calls (docs/voice-llm-views.md "The Places' Views and Functions", docs/crew-member-query.md "The Query"): <c>place_named</c>
+/// matches a name by <see cref="PlaceIndex"/>' matching and leaves as a name, alone; <c>distance_km</c>
 /// measures from the store of places' positions, which no view reads.
 /// </summary>
 public sealed class PlaceFunctionsTests : IDisposable

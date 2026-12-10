@@ -6,7 +6,7 @@ using Mags.Voice.Llm;
 namespace Mags.Tests.App;
 
 /// <summary>
-/// The money figures the views show are never below 0, each with its word (ADR 0042), from a made-up ledger whose one
+/// The money figures the views show are never below 0, each with its word (docs/crew-member-query.md "The Views"), from a made-up ledger whose one
 /// run lost money.
 /// </summary>
 public sealed class HistoryOutcomesTests : IDisposable

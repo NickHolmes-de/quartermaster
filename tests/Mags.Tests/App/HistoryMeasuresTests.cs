@@ -7,7 +7,7 @@ using Mags.Voice.Llm;
 namespace Mags.Tests.App;
 
 /// <summary>
-/// The ledger's measures as the store's tables and views (ADR 0035, docs/crew-member-store.md "The Tables"):
+/// The ledger's measures as the store's tables and views (docs/voice-llm-views.md "The Store's Query", docs/crew-member-store.md "The Tables"):
 /// <c>history</c> is built from one made-up ledger, and each view's rows are checked whole, so that a change to a
 /// measure shows.
 /// </summary>

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-04.
+Folded into docs/crew-member-query.md "The Views", 2026-12-10.
 
 ## Context
 

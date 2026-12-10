@@ -10,6 +10,6 @@ namespace Mags.Store.Queries;
 /// </summary>
 /// <param name="GivesName">
 /// Whether it gives a name from the store, such as a place's as the charts have it, so that a computed column that is
-/// one call of it leaves a query as a name (ADR 0036); false for one that gives a figure.
+/// one call of it leaves a query as a name (docs/crew-member-query.md "The Query"); false for one that gives a figure.
 /// </param>
 public sealed record QueryFunction(string Name, int Arguments, Func<object?[], object?> Body, bool GivesName = false);

@@ -145,7 +145,7 @@ internal sealed class BackgroundApp : IAppCommands, IDisposable
     private volatile StoreFill? _storeFill;
     private readonly Func<CancellationToken, Task<IReadOnlyList<LedgerRecord>>> _ledgerRecords;
 
-    // The LLM's query over the store, the one tool that reads the ledger (ADR 0025, ADR 0035).
+    // The LLM's query over the store, the one tool that reads the ledger (ADR 0025, docs/voice-llm-views.md "The Store's Query").
     private readonly StoreQueries _storeQueries;
     private readonly Func<NowReadings> _nowReadings;
 

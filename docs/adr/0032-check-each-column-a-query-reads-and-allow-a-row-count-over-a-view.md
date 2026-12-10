@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-03.
+Folded into docs/crew-member-query.md "The Query", 2026-12-10.
 
 ## Context
 

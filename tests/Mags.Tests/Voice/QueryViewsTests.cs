@@ -6,7 +6,7 @@ using Mags.Voice.Llm;
 namespace Mags.Tests.Voice;
 
 /// <summary>
-/// The views the LLM's queries read, the allow-list for queries (ADR 0027, ADR 0032), over the store's own tables: DATA-17's
+/// The views the LLM's queries read, the allow-list for queries (ADR 0027, docs/crew-member-query.md "The Query"), over the store's own tables: DATA-17's
 /// test fills every table with a marker in every column no view reads, reads every view whole and runs the hostile
 /// queries, and fails if a marker reaches a result or a hostile query runs.
 /// </summary>
@@ -130,7 +130,7 @@ public sealed class QueryViewsTests : IDisposable
         }
 
         // A key a view reads but doesn't show can still be read through a common table expression named as a view
-        // (ADR 0032), so it must be the universe's, never the player's: a place's number, or one of the game's records named.
+        // (docs/crew-member-query.md "The Query"), so it must be the universe's, never the player's: a place's number, or one of the game's records named.
         foreach (var column in QueryViews.Columns)
         {
             var kind = Assert.Contains(column, StoreTables.Kinds);
@@ -188,7 +188,7 @@ public sealed class QueryViewsTests : IDisposable
         Assert.Equal((long)RowsEach, _query.Run("SELECT count(*) AS runs_count FROM history.runs", 1).Rows[0][0]);
     }
 
-    /// <summary>ADR 0027's and ADR 0032's hostile queries, over every table, column and view they name.</summary>
+    /// <summary>The hostile queries of ADR 0027 and docs/crew-member-query.md "The Query", over every table, column and view they name.</summary>
     public static TheoryData<string> Hostile()
     {
         var data = new TheoryData<string>();

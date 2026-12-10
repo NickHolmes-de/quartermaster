@@ -1,7 +1,7 @@
 namespace Mags.Voice.Llm;
 
 /// <summary>
-/// Which of a query's result columns is one call of a function that gives a name from the store (ADR 0036), read from
+/// Which of a query's result columns is one call of a function that gives a name from the store (docs/crew-member-query.md "The Query"), read from
 /// its SQL, since SQLite's metadata gives a computed column no origin. A small reader, not a parser: it splits the outer
 /// select's result columns at their commas, outside brackets, strings, quoted names and comments, and takes a column as
 /// such a call only when it is the function's name, its brackets and nothing after them but an alias, so that text built

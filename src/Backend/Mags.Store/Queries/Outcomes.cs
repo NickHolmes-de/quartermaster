@@ -1,7 +1,7 @@
 namespace Mags.Store.Queries;
 
 /// <summary>
-/// The words that say which way a figure went, beside a figure given as a positive one (ADR 0042,
+/// The words that say which way a figure went, beside a figure given as a positive one (docs/crew-member-query.md "The Views",
 /// docs/voice-llm-readings.md "A Money Figure's Sign"), so that the LLM never has to keep a minus sign. Each is worked out
 /// by the code from the unrounded figure.
 /// </summary>

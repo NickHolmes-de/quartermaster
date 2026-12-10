@@ -7,7 +7,7 @@ namespace MagsUI.Overlay;
 /// <summary>
 /// What the earnings panel shows (docs/overlay.md "Earnings"): up to three lines, each only when the background app's
 /// last <see cref="AppMessage.EarningsReading"/> has its figure: this session's aUEC per hour, the open run's costs so
-/// far, and the last run's result. A figure below 0 is a positive figure with its word, "down" or "loss" (ADR 0042), so
+/// far, and the last run's result. A figure below 0 is a positive figure with its word, "down" or "loss" (docs/crew-member-query.md "The Views"), so
 /// that a sign is never missed. It changes only as a reading comes, so that the panel draws nothing at rest.
 /// </summary>
 internal sealed class EarningsPanelModel : INotifyPropertyChanged

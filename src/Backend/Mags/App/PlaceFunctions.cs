@@ -5,11 +5,11 @@ using Mags.Voice.Llm;
 namespace Mags.App;
 
 /// <summary>
-/// The places' functions <c>query</c> calls (ADR 0035, docs/crew-member-query.md "The Query"):
+/// The places' functions <c>query</c> calls (docs/voice-llm-views.md "The Places' Views and Functions", docs/crew-member-query.md "The Query"):
 /// <list type="bullet">
 /// <item><see cref="PlaceNamed"/>, <c>place_named(text)</c>: the charts' name of the place that best matches what was
 /// said, by the store of places' own match (<see cref="PlaceIndex.Find"/>), or null. It gives a name from the store, so that
-/// a column that is one call of it leaves as a name (ADR 0036).</item>
+/// a column that is one call of it leaves as a name.</item>
 /// <item><see cref="DistanceKm"/>, <c>distance_km(a, b)</c>: the straight-line kilometres between two places, each
 /// matched the same way, from their positions in the store of places, built from the same universe's file in the same
 /// read as <see cref="StoreTables.PlacePositions"/>, which no view reads; null when either has no position or they are

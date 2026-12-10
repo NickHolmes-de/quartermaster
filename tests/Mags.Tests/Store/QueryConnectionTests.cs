@@ -5,7 +5,7 @@ using Mags.Store.Sqlite;
 
 namespace Mags.Tests.Store;
 
-/// <summary>The guarded read-only connection the LLM's queries run on (ADR 0025, ADR 0027, ADR 0032).</summary>
+/// <summary>The guarded read-only connection the LLM's queries run on (ADR 0025, ADR 0027, docs/crew-member-query.md "The Query").</summary>
 public sealed class QueryConnectionTests : IDisposable
 {
     private readonly string _name = $"file:/qc-{Guid.NewGuid():N}?vfs=memdb";

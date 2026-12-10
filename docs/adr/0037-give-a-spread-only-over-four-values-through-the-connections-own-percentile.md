@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-05.
+Folded into docs/ledger-measures.md "The Measures" and docs/crew-member-query.md "The Query", 2026-12-10.
 
 ## Context
 

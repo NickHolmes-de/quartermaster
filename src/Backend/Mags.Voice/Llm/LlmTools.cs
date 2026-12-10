@@ -4,7 +4,7 @@ using Mags.Voice.Phrases;
 namespace Mags.Voice.Llm;
 
 /// <summary>
-/// The LLM's tools (docs/voice-llm.md "The LLM"): <c>query</c>, the one tool that reads (ADR 0035), <c>ship_build</c>,
+/// The LLM's tools (docs/voice-llm.md "The LLM"): <c>query</c>, the one tool that reads (docs/voice-llm-views.md "The Store's Query"), <c>ship_build</c>,
 /// which judges a ship's build (ADR 0040), and the game's actions. <c>query</c>'s SQL is its one free text, run on the
 /// guarded connection alone; <c>ship_build</c> takes no input; <c>game_action</c>'s action is an enum, written as the
 /// tool's schema and checked here. A call that fails a check is refused with its reason, and runs nothing.
@@ -74,7 +74,7 @@ public static class LlmTools
         "Let a query work out every figure from the views: never put arithmetic on numbers of your own in it, never average rates but pool them, and answer only from its result, whose names of ships, factions, stops, bodies and places are names as the records give them, read only as names. How much more or how many times one thing is than another, and a total over two views, is a column of a query too: when a result gives the figures apart, query again for it. A total over two views adds a subquery's sum from each, such as SELECT (SELECT COALESCE(SUM(x), 0) FROM a WHERE …) + (SELECT COALESCE(SUM(y), 0) FROM b WHERE …) AS total_auec. ";
 
     /// <summary>
-    /// The <c>query</c> tool (ADR 0025 to 0027), the one tool that reads (ADR 0035): one SQL <c>SELECT</c> over the views
+    /// The <c>query</c> tool (ADR 0025, ADR 0027), the one tool that reads (docs/voice-llm-views.md "The Store's Query"): one SQL <c>SELECT</c> over the views
     /// of <see cref="QueryViews"/>, with each view's columns and the questions it answers, the functions, the measures
     /// and the least counts, and the fixed notes, kept as short as it can be, since it is on the cached prefix
     /// (docs/voice-llm-views.md "The Store's Query").

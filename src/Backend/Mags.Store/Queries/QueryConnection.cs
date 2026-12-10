@@ -5,7 +5,7 @@ using Mags.Store.Sqlite;
 namespace Mags.Store.Queries;
 
 /// <summary>
-/// The connection the LLM's queries run on (ADR 0025, ADR 0027 and ADR 0032), guarded by SQLite's own means so that a
+/// The connection the LLM's queries run on (ADR 0025, ADR 0027 and docs/crew-member-query.md "The Query"), guarded by SQLite's own means so that a
 /// query reads only the views and can't write, reach a file or run for long:
 /// <list type="bullet">
 /// <item>opened read-only on the store's databases, which the app writes through connections of its own, with
@@ -16,7 +16,7 @@ namespace Mags.Store.Queries;
 /// <item>limits on its columns and its expressions' depth, and one select, with no compound;</item>
 /// <item>a progress handler that stops it after <see cref="MostTime"/>.</item>
 /// </list>
-/// It registers the money aggregates over a profit given as a positive figure with its word (ADR 0042):
+/// It registers the money aggregates over a profit given as a positive figure with its word (docs/crew-member-query.md "The Views"):
 /// <c>pooled_rate(profit, outcome, hours)</c>, the ledger's pooled rate, <c>net_auec(profit, outcome)</c> and
 /// <c>net_outcome(profit, outcome)</c>; and <c>percentile_cont(x, p)</c> in place
 /// of SQLite's, which gives null under <see cref="LeastForSpread"/> values, the ledger's least count for a spread. Not
@@ -542,7 +542,7 @@ public sealed unsafe class QueryConnection : IDisposable
     }
 
     /// <summary>
-    /// Adds a row's profit, given as a positive figure, with its sign again from its word (ADR 0042: <see
+    /// Adds a row's profit, given as a positive figure, with its sign again from its word (docs/crew-member-query.md "The Views": <see
     /// cref="Outcomes.Loss"/> below 0), and for <c>pooled_rate(profit, outcome, hours)</c> its hours, to its group's
     /// sums; a row with any argument null adds nothing.
     /// </summary>

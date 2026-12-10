@@ -15,7 +15,7 @@ namespace Mags.Voice.Llm;
 /// value is cleaned or rounded by its column's kind: a plain column by the kind of the table's column it is read from
 /// (<see cref="StoreTables.Kinds"/>), and a computed one as a figure whose unit its name's ending gives
 /// (<see cref="QueryViews.UnitOf"/>), but for one that is one call of a function giving a store's name, such as
-/// <c>place_named</c>, which leaves as a name (ADR 0036, <see cref="QueryColumns"/>). Any other computed column that
+/// <c>place_named</c>, which leaves as a name (docs/crew-member-query.md "The Query", <see cref="QueryColumns"/>). Any other computed column that
 /// holds text, or whose name has no unit, or a plain column of no kind, gives an error instead, so that every value
 /// leaves with its kind; so does a view's column beside an aggregate with no <c>GROUP BY</c>, which would be any one
 /// row's of those folded (<see cref="QueryColumns.BareColumnBesideFold"/>, #663). A computed value equal to a number the
@@ -58,10 +58,10 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
     /// <summary>The most names of one query looked for in the other views, so that a query can't make many lookups.</summary>
     private const int MostNamesLookedFor = 4;
 
-    /// <summary>The kind of a computed column that is one call of a function giving a store's name (ADR 0036).</summary>
+    /// <summary>The kind of a computed column that is one call of a function giving a store's name (docs/crew-member-query.md "The Query").</summary>
     private static readonly StoreColumn NameKind = new(StoreKind.Name);
 
-    /// <summary>The kind of a computed column that is one call of a function giving a fixed word (ADR 0042).</summary>
+    /// <summary>The kind of a computed column that is one call of a function giving a fixed word (docs/crew-member-query.md "The Views").</summary>
     private static readonly StoreColumn WordKind = new(StoreKind.Word);
 
     /// <summary>What follows <c>net_outcome</c>'s word in a result, as in "profit overall" (#551).</summary>
@@ -306,7 +306,7 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
             return Error(sql, BareColumnNote(bare), took);
         }
 
-        // A computed column that is one call of a function giving a store's name leaves as a name (ADR 0036). The
+        // A computed column that is one call of a function giving a store's name leaves as a name (docs/crew-member-query.md "The Query"). The
         // calls are read from the SQL, and count only where its columns are the result's, one for one.
         var calls = QueryColumns.NameCalls(sql, nameFunctions);
         if (calls.Count != rows.Columns.Count)
@@ -314,7 +314,7 @@ public sealed partial class StoreQueryTool(QueryConnection connection, Action<St
             calls = [];
         }
 
-        // So does one call of a function that gives a fixed word, as net_outcome's word for a net profit, as a word (ADR 0042).
+        // So does one call of a function that gives a fixed word, as net_outcome's word for a net profit, as a word (docs/crew-member-query.md "The Views").
         var wordCalls = QueryColumns.NameCalls(sql, QueryViews.WordFunctions);
         if (wordCalls.Count != rows.Columns.Count)
         {

@@ -5,7 +5,7 @@ using Mags.Voice.Llm;
 namespace Mags.Tests.ConsoleCommands;
 
 /// <summary>
-/// <c>query</c> as the only tool that reads (ADR 0035): its description names every view's column and every function;
+/// <c>query</c> as the only tool that reads (docs/voice-llm-views.md "The Store's Query"): its description names every view's column and every function;
 /// the made-up store's views and functions answer the places and the readings as the measure set expects; and
 /// <c>measure-llm</c> offers the app's tools: <c>query</c>, <c>ship_build</c> and <c>game_action</c>.
 /// </summary>

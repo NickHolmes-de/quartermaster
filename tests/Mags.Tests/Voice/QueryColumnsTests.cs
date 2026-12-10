@@ -3,7 +3,7 @@ using Mags.Voice.Llm;
 namespace Mags.Tests.Voice;
 
 /// <summary>
-/// Which of a query's result columns is one call of a function that gives a store's name (ADR 0036): only the call
+/// Which of a query's result columns is one call of a function that gives a store's name (docs/crew-member-query.md "The Query"): only the call
 /// itself, with an alias at most, and none where the columns can't be told apart.
 /// </summary>
 public sealed class QueryColumnsTests

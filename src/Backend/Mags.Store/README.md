@@ -1,6 +1,6 @@
 # Mags.Store
 
-The crew member's store: so far SQLite's bindings over the pinned `sqlite3.dll` (ADR 0031) and the guarded read-only connection the LLM's queries run on (ADR 0025, ADR 0032). It keeps the native engine out of the other layers. What the store holds and how a query is guarded is `docs/crew-member-store.md` "The Store and Its Queries".
+The crew member's store: so far SQLite's bindings over the pinned `sqlite3.dll` (ADR 0031) and the guarded read-only connection the LLM's queries run on (ADR 0025, `docs/crew-member-query.md` "The Query"). It keeps the native engine out of the other layers. What the store holds and how a query is guarded is `docs/crew-member-store.md` "The Store and Its Queries".
 
 ## Entry Points
 

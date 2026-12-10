@@ -42,7 +42,7 @@ Read only what a task names or needs.
 - [The Store and Its Queries](crew-member-store.md): the decisions the store rests on, its tables, the typed actions, the goals' watch, what is kept, and what it changes in the other documents.
 - [The Query and the Views](crew-member-query.md): the LLM's read-only SQL, the views that are the allow-list, and the universe's views planned.
 - [The Fixed Tools](crew-member-fixed-tools.md): the fixed tools that read, which have all left for `query`, and what withholding each measured.
-- [The Cost and the Latency](crew-member-cost.md): the cost and latency of the store's queries, what the spike measured, and what one read tool measured for ADR 0035.
+- [The Cost and the Latency](crew-member-cost.md): the cost and latency of the store's queries, what the spike measured, and what one read tool measured.
 - [What the Views Measured](crew-member-views-measured.md): what the app's own views measured against the fixed tools, what the universe's views measured, and what the log's views measured.
 - [The Facts and Their Sources](crew-member-facts.md): every fact the scenarios need, by kind (the universe, what the player has and wants, what is happening now, the history), with its sources, freshness and personal data.
 - [What the App Knows and What It Lacks](crew-member-gaps.md): everything the app holds now, by holder, what no source gives, and the sources worth adding.

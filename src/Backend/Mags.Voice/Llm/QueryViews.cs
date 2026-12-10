@@ -350,7 +350,7 @@ public static class QueryViews
 
     /// <summary>
     /// Every table's column the views read, as <c>schema.table.column</c>, each with its kind in
-    /// <see cref="StoreTables.Kinds"/>: the only columns the query's authorizer lets a view read (ADR 0032). Each is a
+    /// <see cref="StoreTables.Kinds"/>: the only columns the query's authorizer lets a view read (docs/crew-member-query.md "The Query"). Each is a
     /// column a view shows, or a key of the universe's that a view joins on: a place's number or a game's record. A query can read such a key through a
     /// common table expression named as a view, since SQLite names one as it names a view, so a key a view joins on but
     /// doesn't show is only ever the game's data, never the player's.
@@ -444,7 +444,7 @@ public static class QueryViews
 
     /// <summary>
     /// The functions that give a fixed word, so that a computed column that is one call of one leaves as a word and not
-    /// as refused text (ADR 0042): <c>net_outcome</c>, the word for a net profit.
+    /// as refused text (docs/crew-member-query.md "The Views"): <c>net_outcome</c>, the word for a net profit.
     /// </summary>
     public static IReadOnlySet<string> WordFunctions { get; } = new HashSet<string>(["net_outcome"], StringComparer.OrdinalIgnoreCase);
 

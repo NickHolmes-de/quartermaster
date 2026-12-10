@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-04.
+Folded into docs/voice-llm-views.md "The Store's Query", 2026-12-10.
 
 ## Context
 

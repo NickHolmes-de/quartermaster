@@ -10,7 +10,7 @@ namespace Mags.Voice.Llm;
 
 /// <summary>
 /// Answers what the player asked that no fixed phrase matched, through the LLM with <c>query</c>, <c>ship_build</c> and
-/// <c>game_action</c> as its tools (docs/voice-llm.md "The LLM", ADR 0012, ADR 0035, ADR 0040). One exchange is at most four requests (CLOUD-5), the
+/// <c>game_action</c> as its tools (docs/voice-llm.md "The LLM", ADR 0012, docs/voice-llm-views.md "The Store's Query", ADR 0040). One exchange is at most four requests (CLOUD-5), the
 /// last sent with <c>tool_choice</c> <c>none</c> so that the loop ends in an answer; nothing retries (CLOUD-3); each
 /// request has 15 seconds and the exchange 30 (CLOUD-4); each caps its output at 1,024 tokens (CLOUD-6); and at most 60
 /// exchanges start in an hour (CLOUD-7). The code runs each query the LLM calls, after checking its input, and sends
@@ -33,7 +33,7 @@ namespace Mags.Voice.Llm;
 /// Reads the state note and the situation as an exchange starts (docs/voice-llm-state-note.md "The State Note").
 /// </param>
 /// <param name="store">
-/// Runs <c>query</c>, the one tool that reads (ADR 0035): the app's over the crew member's store, <c>measure-llm</c>'s
+/// Runs <c>query</c>, the one tool that reads (docs/voice-llm-views.md "The Store's Query"): the app's over the crew member's store, <c>measure-llm</c>'s
 /// over a made-up one. Null, as where no test needs it, answers every query that there is no store.
 /// </param>
 /// <param name="transcribe">
