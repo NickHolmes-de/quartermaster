@@ -28,7 +28,7 @@ Every file the app writes is in its folder under the player's local application 
   - A move that fails, as while a build from before the rename still runs and holds its log, leaves the old folder whole, and the app starts on the new, empty one, with the log saying so by the exception's type.
   - A console command says the same on its error stream.
   - While a build from before the rename runs, which holds its mutex `Local\Quartermaster.BackgroundApp` and its log in the old folder, nothing moves: the background app exits with code 0, as a second start does, and a console command says to quit that build and exits 1, so that neither starts on a new folder beside the old one.
-- **The project's Claude settings deny reading the folder** (DEV-8): `.claude/settings.json` holds `Read(~/AppData/Local/Mags/**)` among its denied permissions, and `Read(~/AppData/Local/Quartermaster/**)`, since a folder that could not be moved stays under the old name.
+- **The project's Claude settings deny reading the folder** (DEV-8): `.claude/settings.json` holds `Read(~/AppData/Local/Mags/**)` among its denied permissions, with the shell rules DEV-8 lists. Nothing denies the old name's folder: the developer's has moved, and no one else ran a build from before the rename.
 
 ## The Ledger's File
 
